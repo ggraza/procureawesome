@@ -1,15 +1,191 @@
-### ProcureAwesome
+# ProcureAwesome
 
-Purchase Order, Purchase Receipt and Purchase Invoice on one fast screen
+One fast purchasing screen for ERPNext v16, the way POS Awesome is for sales. Purchase Order, Purchase Receipt and
+Purchase Invoice share the same layout, and a **Procurement Profile** decides who may do what.
 
-### Installation
-
-You can install this app using the [bench](https://github.com/frappe/bench) CLI:
+## Update
 
 ```bash
-cd $PATH_TO_YOUR_BENCH
-bench get-app $URL_OF_THIS_REPO --branch version-16
-bench install-app procureawesome
+cd ~/frappe-bench/apps/procureawesome && git pull
+cd ~/frappe-bench
+bench --site <site> migrate
+bench build --app procureawesome
+bench restart
+```
+
+## Install
+
+```bash
+cd ~/frappe-bench
+bench get-app https://github.com/<your-account>/procureawesome --branch version-16
+bench --site <site> install-app procureawesome
+bench build --app procureawesome
+bench --site <site> clear-cache
+bench restart
+```
+
+Back up the site first (`bench --site <site> backup --with-files`) and try it on a copy before the live site.
+
+Then:
+1. Create a **Procurement Profile**. Add the users under **Users**; nobody else can open the screen, System Managers included
+   (only Administrator sees every profile).
+2. Open **ProcureAwesome** from the apps screen, or go to `/desk/procure-awesome`.
+
+Only System Manager and Purchase Master Manager can edit a profile. Do not give buyers either role.
+
+## Procurement Profile
+
+| Setting | Effect |
+|---|---|
+| Allowed Companies | Empty = only the default company |
+| Allowed Warehouses | Empty = all warehouses of those companies. A group allows everything under it. Tick one default per company |
+| Allowed Item Groups | Empty = all. A parent group allows everything under it |
+| **Bypass Purchase Receipt** | **On:** Order → Purchase Invoice with Update Stock. **Off:** Order → Purchase Receipt → Purchase Invoice without Update Stock |
+| Allow Purchase Receipt / Invoice without ... | Direct documents, without a Purchase Order |
+| Allow Submit / Cancel / Delete Draft | On top of the role permissions |
+| Allow Price, Discount and Tax Change | Off: prices come from the source document, last purchase or price list |
+| Hide Sale Rate and Profit Columns | On the screen and in the app's print formats. The values stay correct in the database |
+| **Update Item Prices on Submit** | Receipts and invoices write Sale Rate and M.R.P to the price lists. See below |
+| **Post Order Discount to an Account** | Order Disc goes to the taxes table instead of Additional Discount. See below |
+| **Post GST / FED Amount to an Account** | Per company, through the taxes table. See below |
+| **Cost Center** | For the discount, GST and FED rows. Blank = default of the company |
+| **Decimals** | Qty, Rate, Value, Tax Amount, Tax % and Discount %. See below |
+| Price lists | Unit Price, Sale Rate and M.R.P |
+| Last Purchase Prices win over Price Lists | Same as `USE_LAST_PURCHASE_PRICES` in the old client script |
+
+The server checks all of this on every call. The profile governs this screen only: a user who also has rights to the standard
+ERPNext forms can still use those, so limit them with role and user permissions if needed.
+
+## Keys
+
+| Key | Action |
+|---|---|
+| Enter in Barcode | Load the product, go to Qty |
+| Enter in the top row | Next field; on the last field the row is added |
+| Ctrl+Enter or + | Add the row at once |
+| Enter in a lower row | Same column, next row |
+| F4 | Product help |
+| Ctrl+S | Save |
+
+Scanning a product again at the same price adds to its row.
+
+## Calculation
+
+```
+Amount        = Unit Price x Qty
+Disc Amt      = Amount x Disc %                 type either one, the other follows (also for GST, Adv Tax, Special Disc)
+After Disc    = Amount - Disc Amt
+GST Amt       = After Disc x GST %              Tax on DA
+              = M.R.P x Qty x GST / (100+GST)   Tax on MRP
+Adv Tax Amt   = (After Disc + GST) x Adv Tax %
+Special Disc  = % of: GA After Disc, TA After Disc + GST + Adv Tax, IA Amount
+Net TP (rate) = (After Disc + GST + Adv Tax - Special Disc) / Qty
+```
+
+It is the calculation of the earlier Purchase Order client script, with two differences: percentages keep 6 decimals instead
+of 2, and TP Diff / GP stay 0 when there is no last purchase or no sale rate. GST and advance tax are part of the rate and are
+not posted to a tax account.
+
+## Decimals
+
+| Setting | Applies to |
+|---|---|
+| Qty | Qty, Sys Qty, stock |
+| Rate | Unit Price, Sale Rate, M.R.P, Net TP, Last TP, V Last TP, TP Diff, GP Amt |
+| Value | Amount, Disc Amt, After Disc Amt, Special Disc Amt, Gross Amt, Net Amount, all totals |
+| Tax Amount | GST Amt, Adv Tax Amt |
+| Tax % | GST %, Adv Tax % |
+| Discount % | Disc %, Special Disc %, Order Disc %, GP % |
+
+- They set what is shown, what can be typed, and how rates are rounded in the calculation. Blank leaves it to ERPNext.
+- A typed value with too many decimals is rounded, and the screen says so.
+- ERPNext never keeps more decimals than its own field precision. When a profile asks for more, saving it as System Manager
+  offers to raise the ERPNext fields. That affects the standard forms and prints too. Nothing is ever lowered.
+- The rate is rounded before it is multiplied by the quantity, so few Rate decimals can shift a large order by some rupees.
+  Use 4 to 6 to match supplier bills closely.
+- Net Amount and the document total are posted with the decimals of the currency. Value changes how they look, not what is
+  posted. With 0 or 1, amounts are still calculated with 2.
+- A receipt or invoice made from another document keeps the Rate decimals of that document, so the two always agree.
+
+## Update Item Prices on Submit
+
+When a Purchase Receipt or Purchase Invoice is submitted, its Sale Rate goes to the Sale Price List and its M.R.P to the MRP
+Price List:
+
+- An Item Price dated today is updated. If there is none, a new one is created, valid from today; the old one stays as history.
+- Nothing is written when the price is the same, when the rate is 0, or for a Purchase Order or a return.
+- A price that somebody changed after the purchase was entered is newer, so it is kept and the user is told. This stops a
+  late invoice from bringing an old price back.
+- Bought by the carton but priced by the piece: the piece price is updated (carton rate / pieces).
+- Sale Rate becomes editable on the screen, if the profile allows price changes. New rows take Sale Rate and M.R.P from the
+  price lists first, even with "Last Purchase Prices win".
+- Buyers need no permission on Item Price; this setting gives it for these two lists. Cancelling does not bring old prices back.
+- It works for every document that carries the profile, also when it is submitted on the standard form. Switch off older
+  Server Scripts that do the same.
+
+## Order discount through the taxes table
+
+With **Post Order Discount to an Account** on, Order Disc % / Amt is saved as one row in Purchase Taxes and Charges:
+category *Total*, *Deduct*, type *Actual*, on the **Order Discount Account** (for example 4201 - Discount on Purchase).
+`discount_amount` and `additional_discount_percentage` stay 0.
+
+- The invoice credits that account and the supplier is owed the net amount. Item net rates and the stock value stay before
+  the order discount, so the discount shows as income and not as a lower cost.
+- Order Disc % is turned into a fixed amount when you save. Change it again if you add rows later.
+- When an order is received or billed in parts, the first document gets the whole remaining discount, and you can lower it.
+  The next one gets what is left. ERPNext itself would copy the full amount to each part.
+- The cost center is the one on the profile, or the default of the company.
+- Orders saved before the setting was switched on or off carry on with the new setting; the discount is not lost or doubled.
+- For several companies, set the account per company in Allowed Companies.
+
+## GST and FED through the taxes table
+
+With **Post GST Amount** / **Post FED Amount to an Account** on, each gets a row in Purchase Taxes and Charges: category
+*Total*, *Add*, *included in print rate*, on the account and cost center of the company. FED is the Adv Tax Amt column.
+
+- The rate already contains GST and FED, so the document total and what the supplier is owed do not change.
+- The charge type is **On Net Total**, not Actual: ERPNext refuses an Actual charge that is included in the item rate. Every
+  item carries its own exact rate, so the row shows the GST Amount of the screen, also with mixed GST %, tax on M.R.P and
+  special discount. The Rate column of the tax row is only the average.
+- The tax leaves the item cost: stock value, valuation rate and cost of goods sold are lower by GST and FED.
+- With perpetual inventory an invoice splits the taxes the way its receipt did, whatever the setting is now. Otherwise Stock
+  Received But Not Billed would keep a balance. Receipts made before and after the switch need separate invoices.
+- The three accounts must differ, and must not also be in the tax template of the document.
+- An order discount saved as ERPNext Additional Discount lowers GST in proportion. Post the discount to an account to keep
+  the GST amount as it is on the bill.
+
+## Print formats
+
+`fixtures/print_format.json` has 18 formats: 6 for Purchase Order (*PO - ...*) and the same 6 for Purchase Receipt (*GRN - ...*)
+and Purchase Invoice (*PI - ...*). **Print** opens a preview where the format can be switched and columns hidden; both stay off the
+paper. The one that opens first is chosen on the Procurement Profile; blank = Default.
+
+- To change one, **duplicate it** in the Print Format list, set the copy's Module to ProcureAwesome (so it shows in the switch)
+  and edit the copy. The originals are written again on every migrate. A format is only a list of columns (`key` or `key:Label`),
+  totals and signatures; the keys are in `procureawesome/printing.py`.
+- Company phone, fax, email and Tax ID come from Company, the address from its billing or default address. Vendor details come from the
+  document, or from Supplier. The ERPNext letter head is not printed on these formats.
+- Decimals follow the Procurement Profile. Hide Sale Rate and Profit hides those columns here too.
+- Order Disc, Other Taxes and Rounding lines appear only when there is something to show, so the lines always add up.
+- An invoice that updates stock is titled GOODS RECEIVED NOTE, one that does not PURCHASE INVOICE.
+- Default has 32 columns on A4 landscape. Hide some in the preview if amounts run into millions.
+
+## Custom fields
+
+All fields of the three documents, their items and the taxes table are in `fixtures/custom_field/custom_field.json`. Installing and
+migrating add **only the ones that do not exist yet**; existing ones are used as they are. The file is in a sub-folder on purpose:
+Frappe deletes and re-creates every record of a json directly in `fixtures/` on each migrate, which would also delete the decimals set on
+these fields and stop the migrate when ERPNext has got a field of the same name. Do not move it up.
+
+## Not included
+
+Returns, batch and serial number entry, rejected quantity and landed costs: use the standard forms.
+
+## Tests
+
+```bash
+bench --site <test site> set-config allow_tests 1
+bench --site <test site> run-tests --app procureawesome
 ```
 
 ### Contributing
