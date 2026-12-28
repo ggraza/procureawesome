@@ -17,7 +17,7 @@ bench restart
 
 ```bash
 cd ~/frappe-bench
-bench get-app https://github.com/<your-account>/procureawesome --branch version-16
+bench get-app https://github.com/ggraza/procureawesome --branch version-16
 bench --site <site> install-app procureawesome
 bench build --app procureawesome
 bench --site <site> clear-cache
