@@ -8,7 +8,23 @@ app_license = "gpl-3.0"
 # Apps
 # ------------------
 
-# required_apps = []
+required_apps = ["erpnext"]
+
+app_logo_url = "/assets/procureawesome/images/procureawesome.svg"
+app_home = "/desk/procure-awesome"
+
+add_to_apps_screen = [
+	{
+		"name": app_name,
+		"logo": app_logo_url,
+		"title": app_title,
+		"route": app_home,
+		"has_permission": "procureawesome.check_app_permission",
+	}
+]
+
+after_install = "procureawesome.setup.install.after_install"
+after_migrate = "procureawesome.setup.install.after_migrate"
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -87,10 +103,14 @@ app_license = "gpl-3.0"
 # ----------
 
 # add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "procureawesome.utils.jinja_methods",
+jinja = {
+	"methods": ["procureawesome.printing.procure_print"],
 # 	"filters": "procureawesome.utils.jinja_filters"
-# }
+}
+
+# bench export-fixtures --app procureawesome
+# Custom fields are not listed here: see setup/install.py for the reason
+fixtures = [{"dt": "Print Format", "filters": [["module", "=", "ProcureAwesome"]]}]
 
 # Installation
 # ------------
@@ -159,13 +179,15 @@ app_license = "gpl-3.0"
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
+doc_events = {
+	"Purchase Receipt": {"on_submit": "procureawesome.price_update.on_submit"},
+	"Purchase Invoice": {"on_submit": "procureawesome.price_update.on_submit"},
 # 	"*": {
 # 		"on_update": "method",
 # 		"on_cancel": "method",
 # 		"on_trash": "method"
 # 	}
-# }
+}
 
 # Scheduled Tasks
 # ---------------
@@ -197,9 +219,11 @@ app_license = "gpl-3.0"
 # ------------------------------
 #
 # Specify custom mixins to extend the standard doctype controller.
-# extend_doctype_class = {
-# 	"Task": "procureawesome.custom.task.CustomTaskMixin"
-# }
+extend_doctype_class = {
+	"Purchase Order": ["procureawesome.row_taxes.RowTaxes"],
+	"Purchase Receipt": ["procureawesome.row_taxes.RowTaxes"],
+	"Purchase Invoice": ["procureawesome.row_taxes.RowTaxes"],
+}
 
 # Overriding Methods
 # ------------------------------

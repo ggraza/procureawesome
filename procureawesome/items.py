@@ -1,0 +1,253 @@
+"""Item lookup: prices, last purchase and stock."""
+
+import frappe
+from frappe import _
+from frappe.utils import flt, getdate, nowdate
+
+from procureawesome.profile import Access
+
+SOURCES = {
+	"Purchase Order": "transaction_date",
+	"Purchase Receipt": "posting_date",
+	"Purchase Invoice": "posting_date",
+}
+COPIED = ("discount_percentage_up", "tax_on", "gst_", "advance_tax", "discount_on", "special_discount")
+
+
+def stock_map(pairs):
+	"""{item::warehouse: qty}"""
+	pairs = {(i, w) for i, w in pairs if i and w}
+	if not pairs:
+		return {}
+	rows = frappe.get_all(
+		"Bin",
+		{"item_code": ["in", list({p[0] for p in pairs})], "warehouse": ["in", list({p[1] for p in pairs})]},
+		["item_code", "warehouse", "actual_qty"],
+	)
+	return {f"{r.item_code}::{r.warehouse}": flt(r.actual_qty) for r in rows}
+
+
+def last_purchases(item_code, companies, supplier=None, limit=1):
+	"""Latest submitted purchase rows of an item over PO, receipt and invoice, newest first."""
+	found = []
+	for doctype, date_field in SOURCES.items():
+		parent, child = frappe.qb.DocType(doctype), frappe.qb.DocType(f"{doctype} Item")
+		query = (
+			frappe.qb.from_(child)
+			.join(parent)
+			.on(parent.name == child.parent)
+			.select(
+				child.star,
+				parent[date_field].as_("date"),
+				parent.supplier,
+				parent.supplier_name,
+				parent.conversion_rate,
+				parent.creation.as_("parent_creation"),
+			)
+			.where((child.item_code == item_code) & (child.docstatus == 1) & (child.qty > 0))
+			.where(parent.company.isin(companies))
+			.orderby(parent[date_field], order=frappe.qb.desc)
+			.orderby(parent.creation, order=frappe.qb.desc)
+			.limit(limit)
+		)
+		if supplier:
+			query = query.where(parent.supplier == supplier)
+		for row in query.run(as_dict=True):
+			row.source = doctype
+			found.append(row)
+	found.sort(key=lambda r: (r.date, r.parent_creation), reverse=True)
+	return found[:limit]
+
+
+def price_list_rate(price_list, item, uom, factor, date, supplier=None):
+	if not price_list:
+		return 0
+	rows = frappe.get_all(
+		"Item Price",
+		{"price_list": price_list, "item_code": item.name},
+		["price_list_rate", "uom", "valid_from", "valid_upto", "supplier", "customer", "batch_no", "packing_unit"],
+	)
+	best = None
+	for r in rows:
+		if (r.valid_from and getdate(r.valid_from) > date) or (r.valid_upto and getdate(r.valid_upto) < date):
+			continue
+		if r.customer or r.batch_no or r.packing_unit or (r.supplier and r.supplier != supplier):
+			continue
+		price_uom = r.uom or item.stock_uom
+		if price_uom not in (uom, item.stock_uom):
+			continue
+		rate = flt(r.price_list_rate) * (1 if price_uom == uom else factor)
+		key = (bool(r.supplier), price_uom == uom, getdate(r.valid_from) if r.valid_from else getdate("1900-01-01"))
+		if not best or key > best[0]:
+			best = (key, rate)
+	return best[1] if best else 0
+
+
+def pricing_for(access, item, uom, factor, supplier, company, date, conversion_rate=1):
+	"""Prices of one row, in the document currency and the given UOM."""
+	date, conversion_rate = getdate(date or nowdate()), flt(conversion_rate) or 1
+	in_doc_currency = lambda v: flt(v) / conversion_rate  # noqa: E731
+
+	out = {
+		"unit_price": in_doc_currency(price_list_rate(access.buying_price_list, item, uom, factor, date, supplier)),
+		"selling_rate": in_doc_currency(price_list_rate(access.sale_price_list, item, uom, factor, date)),
+		"maximum_retail_price": in_doc_currency(price_list_rate(access.mrp_price_list, item, uom, factor, date)),
+		"discount_percentage_up": 0,
+		"tax_on": "DA",
+		"gst_": 0,
+		"advance_tax": 0,
+		"discount_on": "GA",
+		"special_discount": 0,
+		"last_purchase_rate": 0,
+		"supplier_last_buying_rate": 0,
+	}
+
+	def to_this_row(last, value):
+		return flt(value) * factor / (flt(last.conversion_factor) or 1) * (flt(last.conversion_rate) or 1) / conversion_rate
+
+	last = next(iter(last_purchases(item.name, [company])), None)
+	if last:
+		out["last_purchase_rate"] = to_this_row(last, last.rate)
+		if access.use_last_purchase:
+			for field in COPIED:
+				if last.get(field):
+					out[field] = last[field]
+			prices = {f: to_this_row(last, last.get(f)) for f in ("unit_price", "selling_rate", "maximum_retail_price")}
+			if not prices["unit_price"]:
+				# bought outside this screen: the rate is all there is, taxes and discount included
+				prices["unit_price"] = out["last_purchase_rate"]
+				out.update({f: 0 for f in ("discount_percentage_up", "gst_", "advance_tax", "special_discount")})
+			for field, value in prices.items():
+				# when purchases write the price lists, the list is the newest price; an old purchase must not undo it
+				last_wins = access.use_last_purchase_prices and not (access.update_item_prices and field != "unit_price")
+				if value and (last_wins or not out[field]):
+					out[field] = value
+	if supplier:
+		mine = next(iter(last_purchases(item.name, [company], supplier)), None)
+		if mine:
+			out["supplier_last_buying_rate"] = to_this_row(mine, mine.rate)
+
+	# what is shown is what is calculated with
+	digits = access.decimals
+	for kind, fields in (
+		("rate", ("unit_price", "selling_rate", "maximum_retail_price")),
+		("tax_percent", ("gst_", "advance_tax")),
+		("discount_percent", ("discount_percentage_up", "special_discount")),
+	):
+		if digits[kind] is not None:
+			for field in fields:
+				out[field] = flt(out[field], digits[kind])
+	return out
+
+
+def uom_factors(item):
+	factors = {item.stock_uom: 1}
+	for d in item.uoms:
+		factors[d.uom] = flt(d.conversion_factor) or 1
+	return factors
+
+
+@frappe.whitelist()
+def get_item(profile, company, search=None, item_code=None, uom=None, supplier=None, warehouse=None, date=None, conversion_rate=1):
+	"""Everything a new row needs. `search` is a barcode or an item code."""
+	access = Access(profile)
+	if company not in access.companies:
+		frappe.throw(_("Company {0} is not allowed in your Procurement Profile.").format(company))
+
+	barcode = None
+	if not item_code:
+		search = (search or "").strip()
+		hit = frappe.db.get_value("Item Barcode", {"barcode": search}, ["parent", "uom"], as_dict=True)
+		if hit:
+			item_code, uom, barcode = hit.parent, uom or hit.uom, search
+		elif search and frappe.db.exists("Item", search):
+			item_code = search
+		else:
+			frappe.throw(_("Barcode not found: {0}").format(frappe.utils.escape_html(search)))
+
+	item = frappe.get_cached_doc("Item", item_code)
+	item.check_permission("read")
+	if item.disabled or not item.is_purchase_item or item.has_variants:
+		frappe.throw(_("{0} cannot be purchased (disabled, a template, or not a purchase item).").format(item.name))
+	if access.item_groups and item.item_group not in access.item_groups:
+		frappe.throw(_("Item group {0} of {1} is not allowed in your Procurement Profile.").format(item.item_group, item.name))
+
+	factors = uom_factors(item)
+	uom = uom or item.purchase_uom or item.stock_uom
+	factor = factors.get(uom)
+	if not factor:
+		frappe.throw(_("UOM {0} is not set up on item {1}.").format(uom, item.name))
+
+	if not barcode:
+		barcode = next((b.barcode for b in item.barcodes if not b.uom or b.uom == uom), None)
+	prices = pricing_for(access, item, uom, factor, supplier, company, date, conversion_rate)
+	if access.hide_profit:
+		prices["selling_rate"] = 0
+	return {
+		"item_code": item.name,
+		"item_name": item.item_name,
+		"description": item.description or item.item_name,
+		"item_group": item.item_group,
+		"stock_uom": item.stock_uom,
+		"uom": uom,
+		"conversion_factor": factor,
+		"barcode": barcode,
+		"uoms": list(factors),
+		"stock": stock_map([(item.name, warehouse)]),
+		**prices,
+	}
+
+
+@frappe.whitelist()
+def search_items(profile, txt="", warehouse=None, item_group=None, start=0):
+	access = Access(profile)
+	frappe.has_permission("Item", "read", throw=True)
+	item, code = frappe.qb.DocType("Item"), frappe.qb.DocType("Item Barcode")
+	query = frappe.qb.from_(item).where(
+		(item.disabled == 0) & (item.is_purchase_item == 1) & (item.has_variants == 0)
+	)
+	# every word must match, in any order
+	for word in (txt or "").split():
+		like = f"%{word}%"
+		with_code = frappe.qb.from_(code).select(code.parent).where(code.barcode.like(like))
+		query = query.where(item.name.like(like) | item.item_name.like(like) | item.name.isin(with_code))
+	groups = access.item_groups
+	if item_group:
+		picked = Access._expand("Item Group", [item_group])
+		groups = [g for g in picked if not groups or g in groups] or [""]
+	if groups:
+		query = query.where(item.item_group.isin(groups))
+	rows = (
+		query.select(item.name, item.item_name, item.item_group, item.stock_uom)
+		.orderby(item.item_name)
+		.limit(50)
+		.offset(frappe.utils.cint(start))
+		.run(as_dict=True)
+	)
+	names = [r.name for r in rows] or [""]
+	codes = {}
+	for b in frappe.get_all("Item Barcode", {"parent": ["in", names]}, ["parent", "barcode"], order_by="idx desc"):
+		codes[b.parent] = b.barcode
+	warehouses = [warehouse] if warehouse in access.all_warehouses else access.all_warehouses
+	stock = {}
+	for b in frappe.get_all(
+		"Bin", {"item_code": ["in", names], "warehouse": ["in", warehouses or [""]]}, ["item_code", "actual_qty"]
+	):
+		stock[b.item_code] = stock.get(b.item_code, 0) + flt(b.actual_qty)
+	for r in rows:
+		r.barcode, r.actual_qty = codes.get(r.name), stock.get(r.name, 0)
+	return rows
+
+
+@frappe.whitelist()
+def price_history(profile, item_code, supplier=None):
+	"""TP Analysis: the last purchases of an item."""
+	access = Access(profile)
+	frappe.has_permission("Purchase Order", "read", throw=True)
+	fields = (
+		"source", "parent", "date", "supplier_name", "qty", "uom", "unit_price", "discount_percentage_up",
+		"gst_", "advance_tax", "rate", "maximum_retail_price",
+	)
+	return [
+		{f: row.get(f) for f in fields} for row in last_purchases(item_code, access.companies, supplier, limit=20)
+	]

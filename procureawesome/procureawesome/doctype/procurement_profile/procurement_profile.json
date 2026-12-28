@@ -1,0 +1,454 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 23:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "disabled",
+  "company",
+  "cb0",
+  "supplier",
+  "users_section",
+  "users",
+  "allowed_section",
+  "companies",
+  "warehouses",
+  "cb1",
+  "item_groups",
+  "flow_section",
+  "bypass_purchase_receipt",
+  "cb2",
+  "allow_direct_receipt",
+  "allow_direct_invoice",
+  "rights_section",
+  "allow_submit",
+  "allow_cancel",
+  "allow_delete",
+  "cb3",
+  "allow_price_change",
+  "hide_profit",
+  "pricing_section",
+  "buying_price_list",
+  "sale_price_list",
+  "mrp_price_list",
+  "cb4",
+  "use_last_purchase",
+  "use_last_purchase_prices",
+  "update_item_prices",
+  "discount_section",
+  "discount_in_taxes",
+  "cb8",
+  "discount_account",
+  "cost_center",
+  "tax_post_section",
+  "gst_in_taxes",
+  "gst_account_head",
+  "cb9",
+  "fed_in_taxes",
+  "fed_account_head",
+  "decimals_section",
+  "qty_decimals",
+  "rate_decimals",
+  "cb6",
+  "value_decimals",
+  "discount_percent_decimals",
+  "cb7",
+  "tax_amount_decimals",
+  "tax_percent_decimals",
+  "print_section",
+  "letter_head",
+  "cb5",
+  "po_print_format",
+  "pr_print_format",
+  "pi_print_format"
+ ],
+ "fields": [
+  {
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "label": "Disabled",
+   "default": "0"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Default Company",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "cb0",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "supplier",
+   "fieldtype": "Link",
+   "label": "Default Supplier",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "users_section",
+   "fieldtype": "Section Break",
+   "label": "Users"
+  },
+  {
+   "fieldname": "users",
+   "fieldtype": "Table",
+   "label": "Users allowed to use this profile",
+   "options": "Procurement Profile User",
+   "reqd": 1
+  },
+  {
+   "fieldname": "allowed_section",
+   "fieldtype": "Section Break",
+   "label": "Allowed Companies, Warehouses and Item Groups"
+  },
+  {
+   "fieldname": "companies",
+   "fieldtype": "Table",
+   "label": "Allowed Companies",
+   "options": "Procurement Profile Company",
+   "description": "Empty = only the default company"
+  },
+  {
+   "fieldname": "warehouses",
+   "fieldtype": "Table",
+   "label": "Allowed Warehouses",
+   "options": "Procurement Profile Warehouse",
+   "description": "Empty = every warehouse of the allowed companies. A group warehouse allows all warehouses under it."
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "item_groups",
+   "fieldtype": "Table",
+   "label": "Allowed Item Groups",
+   "options": "Procurement Profile Item Group",
+   "description": "Empty = every item group. A parent group allows all groups under it."
+  },
+  {
+   "fieldname": "flow_section",
+   "fieldtype": "Section Break",
+   "label": "Purchase Flow"
+  },
+  {
+   "fieldname": "bypass_purchase_receipt",
+   "fieldtype": "Check",
+   "label": "Bypass Purchase Receipt (Create Purchase Invoice with Update Stock)",
+   "default": "0",
+   "description": "On: a submitted Purchase Order gets a Create Purchase Invoice button, and the invoice updates stock.\nOff: it gets a Create Purchase Receipt button. The invoice is then made from the receipt, without updating stock."
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "allow_direct_receipt",
+   "fieldtype": "Check",
+   "label": "Allow Purchase Receipt without Purchase Order",
+   "default": "0"
+  },
+  {
+   "fieldname": "allow_direct_invoice",
+   "fieldtype": "Check",
+   "label": "Allow Purchase Invoice without Purchase Order or Receipt",
+   "default": "0"
+  },
+  {
+   "fieldname": "rights_section",
+   "fieldtype": "Section Break",
+   "label": "What Users Can Do",
+   "description": "These come on top of the role permissions, which still apply."
+  },
+  {
+   "fieldname": "allow_submit",
+   "fieldtype": "Check",
+   "label": "Allow Submit",
+   "default": "1"
+  },
+  {
+   "fieldname": "allow_cancel",
+   "fieldtype": "Check",
+   "label": "Allow Cancel",
+   "default": "0"
+  },
+  {
+   "fieldname": "allow_delete",
+   "fieldtype": "Check",
+   "label": "Allow Delete Draft",
+   "default": "1"
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "allow_price_change",
+   "fieldtype": "Check",
+   "label": "Allow Price, Discount and Tax Change",
+   "default": "1",
+   "description": "Off: prices come from the last purchase, the price list or the source document."
+  },
+  {
+   "fieldname": "hide_profit",
+   "fieldtype": "Check",
+   "label": "Hide Sale Rate and Profit Columns",
+   "default": "0"
+  },
+  {
+   "fieldname": "pricing_section",
+   "fieldtype": "Section Break",
+   "label": "Prices"
+  },
+  {
+   "fieldname": "buying_price_list",
+   "fieldtype": "Link",
+   "label": "Buying Price List (Unit Price)",
+   "options": "Price List",
+   "link_filters": "[[\"Price List\",\"buying\",\"=\",1]]"
+  },
+  {
+   "fieldname": "sale_price_list",
+   "fieldtype": "Link",
+   "label": "Sale Price List (Sale Rate)",
+   "options": "Price List"
+  },
+  {
+   "fieldname": "mrp_price_list",
+   "fieldtype": "Link",
+   "label": "MRP Price List (M.R.P)",
+   "options": "Price List"
+  },
+  {
+   "fieldname": "cb4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "use_last_purchase",
+   "fieldtype": "Check",
+   "label": "Copy Discount, GST and Adv. Tax from Last Purchase",
+   "default": "1"
+  },
+  {
+   "fieldname": "use_last_purchase_prices",
+   "fieldtype": "Check",
+   "label": "Last Purchase Prices win over Price Lists",
+   "default": "1",
+   "depends_on": "use_last_purchase",
+   "description": "Unit Price, Sale Rate and M.R.P. Off: price lists are used first."
+  },
+  {
+   "fieldname": "update_item_prices",
+   "fieldtype": "Check",
+   "label": "Update Item Prices on Submit",
+   "default": "0",
+   "description": "Submitting a Purchase Receipt or Purchase Invoice writes its Sale Rate and M.R.P to the Sale and MRP Price Lists, valid from today. Sale Rate can then be typed on this screen."
+  },
+  {
+   "fieldname": "discount_section",
+   "fieldtype": "Section Break",
+   "label": "Posting to Accounts (Taxes Table)",
+   "description": "Accounts below are for the default company. For other companies set them in Allowed Companies."
+  },
+  {
+   "fieldname": "discount_in_taxes",
+   "fieldtype": "Check",
+   "label": "Post Order Discount to an Account (Taxes Table)",
+   "default": "0",
+   "description": "On: Order Disc is deducted by a row in Purchase Taxes and Charges on the account below, and the ERPNext Additional Discount fields stay 0.\nOff: it is saved as Additional Discount."
+  },
+  {
+   "fieldname": "cb8",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "discount_account",
+   "fieldtype": "Link",
+   "label": "Order Discount Account",
+   "options": "Account",
+   "depends_on": "discount_in_taxes",
+   "mandatory_depends_on": "discount_in_taxes",
+   "description": "e.g. Discount on Purchase"
+  },
+  {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Cost Center",
+   "options": "Cost Center",
+   "description": "Blank = default cost center of the company"
+  },
+  {
+   "fieldname": "tax_post_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "gst_in_taxes",
+   "fieldtype": "Check",
+   "label": "Post GST Amount to an Account (Taxes Table)",
+   "default": "0",
+   "description": "GST is taken out of the item cost and posted to the account. The document total does not change, because the rate already includes it."
+  },
+  {
+   "fieldname": "gst_account_head",
+   "fieldtype": "Link",
+   "label": "GST Account Head",
+   "options": "Account",
+   "depends_on": "gst_in_taxes",
+   "mandatory_depends_on": "gst_in_taxes"
+  },
+  {
+   "fieldname": "cb9",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "fed_in_taxes",
+   "fieldtype": "Check",
+   "label": "Post FED Amount to an Account (Taxes Table)",
+   "default": "0",
+   "description": "The same for the FED / Adv Tax Amount."
+  },
+  {
+   "fieldname": "fed_account_head",
+   "fieldtype": "Link",
+   "label": "FED Account Head",
+   "options": "Account",
+   "depends_on": "fed_in_taxes",
+   "mandatory_depends_on": "fed_in_taxes"
+  },
+  {
+   "fieldname": "decimals_section",
+   "fieldtype": "Section Break",
+   "label": "Decimals",
+   "description": "How many decimals this screen shows, accepts and calculates with. Blank = the ERPNext setting of the field, as before. Net Amount and the document total are posted with the decimals of the currency; Value only changes how they look here."
+  },
+  {
+   "fieldname": "qty_decimals",
+   "fieldtype": "Select",
+   "label": "Qty",
+   "options": "\n0\n1\n2\n3\n4\n5\n6",
+   "description": "Qty, Sys Qty and stock"
+  },
+  {
+   "fieldname": "rate_decimals",
+   "fieldtype": "Select",
+   "label": "Rate",
+   "options": "\n0\n1\n2\n3\n4\n5\n6",
+   "description": "Unit Price, Sale Rate, M.R.P, Net TP, Last TP"
+  },
+  {
+   "fieldname": "cb6",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "value_decimals",
+   "fieldtype": "Select",
+   "label": "Value",
+   "options": "\n0\n1\n2\n3\n4\n5\n6",
+   "description": "Amount, Disc Amt, After Disc Amt, Net Amount and totals"
+  },
+  {
+   "fieldname": "discount_percent_decimals",
+   "fieldtype": "Select",
+   "label": "Discount %",
+   "options": "\n0\n1\n2\n3\n4\n5\n6",
+   "description": "Disc %, Special Disc %, Order Disc %, GP %"
+  },
+  {
+   "fieldname": "cb7",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tax_amount_decimals",
+   "fieldtype": "Select",
+   "label": "Tax Amount",
+   "options": "\n0\n1\n2\n3\n4\n5\n6",
+   "description": "GST Amt, Adv Tax Amt"
+  },
+  {
+   "fieldname": "tax_percent_decimals",
+   "fieldtype": "Select",
+   "label": "Tax %",
+   "options": "\n0\n1\n2\n3\n4\n5\n6",
+   "description": "GST %, Adv Tax %"
+  },
+  {
+   "fieldname": "print_section",
+   "fieldtype": "Section Break",
+   "label": "Printing"
+  },
+  {
+   "fieldname": "letter_head",
+   "fieldtype": "Link",
+   "label": "Letter Head",
+   "options": "Letter Head"
+  },
+  {
+   "fieldname": "cb5",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "po_print_format",
+   "fieldtype": "Link",
+   "label": "Purchase Order Print Format",
+   "options": "Print Format",
+   "link_filters": "[[\"Print Format\",\"doc_type\",\"=\",\"Purchase Order\"]]"
+  },
+  {
+   "fieldname": "pr_print_format",
+   "fieldtype": "Link",
+   "label": "Purchase Receipt Print Format",
+   "options": "Print Format",
+   "link_filters": "[[\"Print Format\",\"doc_type\",\"=\",\"Purchase Receipt\"]]"
+  },
+  {
+   "fieldname": "pi_print_format",
+   "fieldtype": "Link",
+   "label": "Purchase Invoice Print Format",
+   "options": "Print Format",
+   "link_filters": "[[\"Print Format\",\"doc_type\",\"=\",\"Purchase Invoice\"]]"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-28 23:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "ProcureAwesome",
+ "name": "Procurement Profile",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1,
+   "email": 1
+  },
+  {
+   "role": "Purchase Master Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1,
+   "email": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "prompt",
+ "naming_rule": "Set by user",
+ "track_changes": 1
+}

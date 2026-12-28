@@ -1,0 +1,65 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 23:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "discount_account",
+  "gst_account_head",
+  "fed_account_head",
+  "cost_center"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "discount_account",
+   "fieldtype": "Link",
+   "label": "Order Discount Account",
+   "options": "Account",
+   "in_list_view": 1,
+   "description": "These accounts are only needed for companies other than the default one"
+  },
+  {
+   "fieldname": "gst_account_head",
+   "fieldtype": "Link",
+   "label": "GST Account",
+   "options": "Account",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "fed_account_head",
+   "fieldtype": "Link",
+   "label": "FED Account",
+   "options": "Account",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Cost Center",
+   "options": "Cost Center",
+   "in_list_view": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-28 23:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "ProcureAwesome",
+ "name": "Procurement Profile Company",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

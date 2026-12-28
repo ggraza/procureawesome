@@ -1,0 +1,122 @@
+{%- set p = procure_print(doc, layout) -%}
+<style>
+.pp, .pp table { font-family: Verdana, "DejaVu Sans", Geneva, sans-serif; font-size: {{ "5.6pt" if p.small else "7pt" if p.landscape else "8pt" }}; color: #000; line-height: 1.35; }
+.pp { font-size: 8pt; }
+.pp table { width: 100%; border-collapse: collapse; margin: 0; }
+.pp table td, .pp table th { padding: {{ '2px 1.5px' if p.small else '2px 3px' }} !important; vertical-align: middle !important; border: 0 !important; color: #000; background: none; }
+.pp .pp-head td { vertical-align: top !important; }
+.pp .pp-company { text-align: center; }
+.pp .pp-company h1 { font-size: 13pt; font-weight: bold; margin: 0; color: #000; }
+.pp .pp-company h2 { font-size: 11pt; font-weight: normal; margin: 1px 0; color: #000; }
+.pp img.pp-qr { width: 17mm !important; height: 17mm !important; min-width: 0 !important; max-width: 17mm !important; image-rendering: pixelated; }
+.pp .pp-info { border: 1px solid #000; margin: 4px 0 10px; }
+.pp .pp-info td { vertical-align: top !important; padding: 1px 3px !important; }
+.pp table.pp-items { border: 1px solid #000 !important; table-layout: auto; }
+.pp table.pp-items th { border: 1px solid #000 !important; background: #f7f7f7 !important; text-align: center; font-weight: bold; }
+.pp table.pp-items td { border-left: 1px solid #000 !important; border-right: 1px solid #000 !important; border-bottom: 1px dotted #000 !important; overflow-wrap: break-word; }
+.pp table.pp-items .n, .pp table.pp-items td[data-c="barcode"], .pp table.pp-items td[data-c="po"], .pp table.pp-items .total td { white-space: nowrap; }
+.pp table.pp-items .group td { font-weight: bold; }
+.pp table.pp-items .total td { border-top: 1px solid #000 !important; border-bottom: 1px solid #000 !important; background: #f7f7f7 !important; font-weight: bold; overflow-wrap: normal; }
+.pp table.pp-items thead { display: table-header-group; } .pp table.pp-items tr, .pp .pp-keep { page-break-inside: avoid; }
+.pp .l { text-align: left !important; } .pp .c { text-align: center !important; } .pp .r { text-align: right !important; }
+.pp table.pp-sum { width: 42%; margin: 10px 0 0 58%; } .pp .pp-sum tr:last-child td { font-weight: bold; }
+.pp table.pp-boxes > tbody > tr > td { vertical-align: top !important; } .pp table.pp-box { border: 1px solid #000 !important; }
+.pp .pp-box th { border-bottom: 1px solid #000 !important; background: #f7f7f7; text-align: center; } .pp .pp-box td { border-bottom: 1px dotted #000 !important; }
+.pp .pp-box td + td { border-left: 1px solid #000 !important; } .pp .pp-box tr:last-child td { font-weight: bold; }
+.pp .pp-remarks { margin-top: 8px; font-size: {{ '7pt' if p.landscape else '8pt' }}; }
+.pp .pp-sign { margin-top: 34px; } .pp .pp-sign td { text-align: center; font-weight: bold; padding: 0 5% !important; }
+.pp .pp-sign div { height: 17px; } .pp .pp-sign span { display: block; border-top: 1px solid #000; padding-top: 5px; }
+.pp .pp-foot { border-top: 1px solid #000; margin-top: 6px; }
+.pp-bar { display: none; }
+@media screen {
+	.pp-on .pp-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: center; background: #fdf1da; padding: 9px; margin-bottom: 14px; font: 12px Verdana, "DejaVu Sans", sans-serif; }
+	.pp-bar label { margin: 0; font-weight: normal; cursor: pointer; color: #000; } .pp-bar input { margin: 0 4px 0 0; vertical-align: middle; }
+	.pp-bar button { border: 1px solid #1f2a44; background: #1f2a44; color: #fff; border-radius: 3px; padding: 4px 14px; } .pp-bar button.plain { background: #fff; color: #1f2a44; }
+	.pp-bar .cols { display: none; flex-basis: 100%; flex-wrap: wrap; gap: 4px 14px; justify-content: center; } .pp-bar .cols.open { display: flex; }
+	.print-format { margin-left: auto !important; margin-right: auto !important; {% if p.landscape %}max-width: 297mm !important; width: 297mm;{% endif %} }
+}
+@media print { .pp-bar { display: none !important; } .print-format-gutter, .print-format { padding: 0 1px 0 0 !important; margin: 0 !important; max-width: none !important; } }
+</style>
+<div class="pp" id="pp">
+	<div class="pp-bar">
+		{% for f in p.formats %}<label><input type="radio" name="pp-format" value="{{ f.name | e }}">{{ _(f.label) }}</label>{% endfor %}
+		<button type="button" class="plain" data-cols><span data-count>0</span> {{ _("fields hidden") }} &#8942;</button>
+		<button type="button" data-print>{{ _("Print") }}</button>
+		<div class="cols">{% for c in p.columns %}<label><input type="checkbox" value="{{ c.key }}" checked>{{ c.label | e }}</label>{% endfor %}</div>
+	</div>
+
+	<table class="pp-head"><tr>
+		<td style="width: 45%; padding: 14px 0 0 12% !important"><img class="pp-qr" src="{{ p.qr }}" alt=""></td>
+		<td class="pp-company">
+			<h1>{{ p.title }}{% if p.status %} ({{ p.status }}){% endif %}</h1>
+			<h2>{{ p.company[0] | e }}</h2>
+			{% for label, value in p.company[1:] %}<div><b>{{ label }}:</b> {{ (value or "") | e }}</div>{% endfor %}
+		</td>
+	</tr></table>
+
+	<div class="pp-info"><table>
+		{% for i in range([p.left | length, p.right | length] | max) %}<tr>
+			{% for side, w in ((p.left, 37), (p.right, 27)) %}
+			<td style="width: 18%"><b>{% if side[i] is defined %}{{ side[i][0] }}:{% endif %}</b></td><td style="width: {{ w }}%">{% if side[i] is defined %}{{ (side[i][1] or "") | e }}{% endif %}</td>
+			{% endfor %}
+		</tr>{% endfor %}
+	</table></div>
+
+	<table class="pp-items">
+		<colgroup>{% for c in p.columns %}<col data-c="{{ c.key }}" style="width: {{ c.width }}%">{% endfor %}</colgroup>
+		<thead><tr>{% for c in p.columns %}<th data-c="{{ c.key }}" class="{{ 'l' if c.align == 'l' else 'c' }}">{{ c.label | e }}</th>{% endfor %}</tr></thead>
+		<tbody>
+			{% for g in p.groups %}
+			{% if g.label %}<tr class="group"><td colspan="{{ p.columns | length }}">{{ _("Product Group") }} - {{ g.label | e }}</td></tr>{% endif %}
+			{% for row in g.rows %}<tr>{% for c in p.columns %}<td data-c="{{ c.key }}" class="{{ c.align }}{% if c.kind %} n{% endif %}">{{ row.cells[loop.index0] | string | e }}</td>{% endfor %}</tr>
+			{% endfor %}{% endfor %}
+			{% if p.footer %}<tr class="total">{% for c in p.columns %}<td data-c="{{ c.key }}" class="{{ c.align }}">{{ p.footer[loop.index0] }}</td>{% endfor %}</tr>{% endif %}
+		</tbody>
+	</table>
+
+	<div class="pp-keep">
+		{% if p.summary %}<table class="pp-sum">{% for label, value in p.summary %}<tr><td><b>{{ label }}</b></td><td class="r">{{ value }}</td></tr>{% endfor %}</table>{% endif %}
+		{% if p.boxes %}<table class="pp-boxes" style="margin-top: 14px"><tr>
+			<td style="width: {{ 100 - 28 * (p.boxes | length) }}%"></td>
+			{% for title, lines in p.boxes %}<td style="width: 28%"><table class="pp-box"><tr><th colspan="2">{{ title }}</th></tr>
+				{% for label, value in lines %}<tr><td class="c">{{ label }}:</td><td class="r" style="width: 38%">{{ value }}</td></tr>{% endfor %}</table></td>{% endfor %}
+		</tr></table>{% endif %}
+		{% if doc.remarks and doc.remarks != "No Remarks" %}<div class="pp-remarks"><b>{{ _("Remarks") }}:</b> {{ doc.remarks | e }}</div>{% endif %}
+		<table class="pp-sign"><tr>{% for s in p.signatures %}<td style="width: {{ 100 / (p.signatures | length) }}%"><div>{{ (p.prepared_by | e) if loop.first else "" }}</div><span>{{ _(s) }}</span></td>{% endfor %}</tr></table>
+		<table class="pp-foot"><tr><td>Customized by G2Virtu</td><td class="r">{{ _("Print Date & Time") }}: {{ p.printed_on }}</td></tr></table>
+	</div>
+</div>
+<script>
+(function () {
+	// format switch and column choice: only on the /printview page, never on paper
+	var url = new URL(window.location.href), root = document.getElementById("pp");
+	if (!root || url.pathname !== "/printview") return;
+	root.classList.add("pp-on");
+	var current = url.searchParams.get("format") || "", key = "procure:print:" + current, hidden = [];
+	try { hidden = JSON.parse(localStorage.getItem(key)) || []; } catch (e) {}
+	var style = document.head.appendChild(document.createElement("style")), boxes = root.querySelectorAll(".cols input");
+	function apply() {
+		style.textContent = hidden.map(function (c) { return '.pp [data-c="' + c + '"]'; }).join(",") + (hidden.length ? "{display:none !important}" : "");
+		root.querySelector("[data-count]").textContent = hidden.length;
+	}
+	boxes.forEach(function (box) {
+		box.checked = hidden.indexOf(box.value) === -1;
+		box.addEventListener("change", function () {
+			hidden = Array.prototype.filter.call(boxes, function (b) { return !b.checked; }).map(function (b) { return b.value; });
+			try { localStorage.setItem(key, JSON.stringify(hidden)); } catch (e) {}
+			apply();
+		});
+	});
+	apply();
+	root.querySelectorAll("[name=pp-format]").forEach(function (radio) {
+		radio.checked = radio.value === current;
+		radio.addEventListener("change", function () {
+			url.searchParams.set("format", radio.value);
+			url.searchParams.delete("trigger_print");
+			window.location.replace(url);
+		});
+	});
+	root.querySelector("[data-cols]").addEventListener("click", function () { root.querySelector(".cols").classList.toggle("open"); });
+	root.querySelector("[data-print]").addEventListener("click", function () { window.print(); });
+})();
+</script>
