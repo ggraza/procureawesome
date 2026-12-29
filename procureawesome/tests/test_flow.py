@@ -10,7 +10,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, nowdate
 
-from procureawesome import account, api, items, pricing
+from procureawesome import account, api, grid, items, pricing
 from procureawesome.setup import install
 
 PO, PR, PI = "Purchase Order", "Purchase Receipt", "Purchase Invoice"
@@ -518,6 +518,47 @@ class TestFlow(IntegrationTestCase):
 		self.assertEqual(json.loads(out), account.options()["theme"])
 		self.assertEqual(frappe.get_meta("Procurement User Preference").get_field("theme").options.split("\n")[1:], account.options()["theme"])
 
+	def test_column_layout(self):
+		config = Path(frappe.get_app_path("procureawesome", "public", "js", "procure", "config.js"))
+		script = f"""import {{ GRID_COLUMNS as G, LIST_COLUMNS as L }} from 'file://{config}';
+			console.log(JSON.stringify(Object.fromEntries(Object.entries({{ items: G, ...L }}).map(([k, v]) => [k, v.map((c) => [c.f, c.label, c.w, !c.hidden])]))))"""
+		out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout
+		self.assertEqual({t: tuple(tuple(c) for c in cols) for t, cols in json.loads(out).items()}, grid.COLUMNS)
+
+		for table, first in (("items", "qty"), (PO, "status"), (PI, "bill_no")):
+			with self.subTest(table):
+				self.as_admin(allow_column_change=1)
+				standard = [c[0] for c in grid.COLUMNS[table]]
+				boot = lambda table=table: api.get_boot(self.profile)["grid"]["tables"][table]  # noqa: E731
+				self.assertEqual((boot()["layout"]["order"], boot()["layout"]["sticky"], boot()["own"]), (standard, [], False))
+				mine = [first, *[f for f in standard if f != first]]
+				shown, hide = grid.always(table)[0], standard[2]
+				saved = grid.save_layout(
+					self.profile, json.dumps({"order": [*mine, "evil"], "hidden": [hide, shown], "widths": {hide: 5, shown: 320}, "sticky": [shown, "evil"]}), table
+				)["tables"][table]["layout"]
+				self.assertEqual(saved, {"order": mine, "hidden": [hide], "widths": {hide: 44, shown: 320}, "sticky": [shown]})
+				self.assertEqual(boot(), {"layout": saved, "own": True})
+				self.assertRaises(frappe.PermissionError, grid.save_profile_layout, self.profile, json.dumps(saved), table)
+
+				frappe.set_user("Administrator")
+				theirs = {"order": standard[::-1], "hidden": [], "widths": {}, "sticky": [standard[-1]]}
+				grid.save_profile_layout(self.profile, json.dumps(theirs), table)
+				row = frappe.get_doc("Procurement Profile", self.profile).get(grid.PROFILE_FIELD[table])[0]
+				self.assertEqual((row.column, row.label, row.sticky), (standard[-1], grid.COLUMNS[table][-1][1], 1))
+				frappe.set_user("pa.buyer@example.com")
+				self.assertEqual(boot()["layout"]["order"], mine)  # the own one stays
+				back = grid.save_layout(self.profile, table=table)["tables"][table]
+				self.assertEqual((back["layout"]["order"], back["layout"]["sticky"], back["own"]), (standard[::-1], [standard[-1]], False))
+				grid.save_layout(self.profile, json.dumps({"order": mine}), table)
+				self.as_admin(allow_column_change=0)
+				self.assertEqual(boot()["layout"]["order"], standard[::-1])  # the profile decides
+				self.assertRaises(frappe.PermissionError, grid.save_layout, self.profile, "{}", table)
+				# a column added by an update goes next to its neighbour
+				self.assertEqual(grid.clean(table, {"order": [f for f in standard if f != standard[3]], "hidden": []})["order"], standard)
+		self.as_admin(allow_column_change=1)
+		self.assertEqual(len(json.loads(frappe.db.get_value("Procurement User Preference", "pa.buyer@example.com", "list_layouts"))), 2)
+		self.assertRaises(frappe.ValidationError, grid.save_layout, self.profile, "{}", "User")
+
 	def test_own_account_only(self):
 		frappe.set_user("pa.buyer@example.com")
 		self.assertEqual(account.my_account()["first_name"], "Buyer")
@@ -680,6 +721,16 @@ class TestFlow(IntegrationTestCase):
 		api.get_boot()
 		api.pending_sources(self.profile, PR, "PA Vendor", "PA")
 
+	def test_pending_sources_of_one_kind(self):
+		self.as_admin(ask_source_on_new=1)
+		self.assertEqual(api.get_boot(self.profile)["profile"]["ask_source_on_new"], 1)
+		self.next(PR, self.order()["doc"])
+		self.order()
+		kinds = lambda **args: {r.doctype for r in api.pending_sources(self.profile, PI, **args)}  # noqa: E731
+		self.assertEqual((kinds(), kinds(source=PO)), ({PR}, set()))  # an order cannot be invoiced without the bypass
+		self.as_admin(bypass_purchase_receipt=1)
+		self.assertEqual((kinds(), kinds(source=PO), kinds(source=PR)), ({PO, PR}, {PO}, {PR}))
+
 	def test_item_lookup(self):
 		self.order(rows=((2, 10, {"unit_price": 60, "maximum_retail_price": 90, "special_discount": 2}),))
 		got = items.get_item(self.profile, CO, "PATEST2", supplier="PA Vendor", warehouse=self.wh)
@@ -688,7 +739,22 @@ class TestFlow(IntegrationTestCase):
 		self.assertEqual(got["last_purchase_rate"], got["supplier_last_buying_rate"])
 		carton = items.get_item(self.profile, CO, item_code="PA Item 2", uom="Carton")
 		self.assertAlmostEqual(carton["unit_price"], 720)
-		self.assertEqual(items.search_items(self.profile, "item 2")[0].name, "PA Item 2")
+		def names(**args):
+			return [r.name for r in items.search_items(self.profile, "PA Item", **args)]
+
+		self.next(PR, self.order(rows=((3, 500),))["doc"])  # the most stock
+		self.assertEqual(names(), ["PA Item 1", "PA Item 2", "PA Item 3"])
+		self.assertEqual(names(sort_by="name", sort_order="desc")[0], "PA Item 3")
+		self.assertEqual(names(sort_by="actual_qty", sort_order="desc")[0], "PA Item 3")
+		self.assertEqual(names(sort_by="barcode", sort_order="desc")[0], "PA Item 3")
+		self.assertEqual(len(names(sort_by="name; drop table")), 3)  # unknown: item code
+		self.assertEqual(names(columns=json.dumps({"actual_qty": ">=500"})), ["PA Item 3"])
+		self.assertEqual(names(columns=json.dumps({"barcode": "test2", "uom": "nos", "item_group": "allowed", "name": "2 item"})), ["PA Item 2"])
+		self.assertEqual(len(names(item_group="PA Allowed")), 3)
+		self.assertEqual(names(item_group="PA Blocked"), [])  # not in the profile
+		self.assertEqual(items.item_groups(self.profile), [{"name": "PA Allowed", "level": 0}])
+		found = items.search_items(self.profile, "item 2")[0]
+		self.assertEqual((found.name, found.uom), ("PA Item 2", items.get_item(self.profile, CO, item_code="PA Item 2")["uom"]))
 		self.assertTrue(items.price_history(self.profile, "PA Item 2"))
 
 	# ------------------------------------------------------------------ calculation

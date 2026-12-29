@@ -20,6 +20,7 @@
   "cb2",
   "allow_direct_receipt",
   "allow_direct_invoice",
+  "ask_source_on_new",
   "rights_section",
   "allow_submit",
   "allow_cancel",
@@ -70,6 +71,19 @@
   "default_sidebar",
   "default_navbar",
   "allow_look_change",
+  "columns_section",
+  "allow_column_change",
+  "load_columns",
+  "grid_columns",
+  "po_list_section",
+  "load_po_columns",
+  "po_list_columns",
+  "pr_list_section",
+  "load_pr_columns",
+  "pr_list_columns",
+  "pi_list_section",
+  "load_pi_columns",
+  "pi_list_columns",
   "help_tab",
   "procurement_profile_help"
  ],
@@ -168,6 +182,13 @@
    "fieldtype": "Check",
    "label": "Allow Purchase Invoice without Purchase Order or Receipt",
    "default": "0"
+  },
+  {
+   "fieldname": "ask_source_on_new",
+   "fieldtype": "Check",
+   "label": "Ask Where to Get Items From on New",
+   "default": "0",
+   "description": "New Purchase Receipt or Invoice asks first: from a Purchase Order, from a Purchase Receipt, or empty. Empty is offered only when documents without an order are allowed."
   },
   {
    "fieldname": "rights_section",
@@ -479,6 +500,81 @@
    "default": "1"
   },
   {
+   "fieldname": "columns_section",
+   "fieldtype": "Section Break",
+   "label": "Columns",
+   "description": "The layout users of this profile start with. Drag the rows into the order you want. Sticky columns stay at the left while the table scrolls. Empty = the standard columns."
+  },
+  {
+   "fieldname": "allow_column_change",
+   "fieldtype": "Check",
+   "label": "Users may arrange their own columns",
+   "default": "1",
+   "description": "Off: everybody sees the layouts below, also users who had arranged their own."
+  },
+  {
+   "fieldname": "load_columns",
+   "fieldtype": "Button",
+   "label": "Load Standard Columns"
+  },
+  {
+   "fieldname": "grid_columns",
+   "fieldtype": "Table",
+   "label": "Items Table",
+   "options": "Procurement Profile Column"
+  },
+  {
+   "fieldname": "po_list_section",
+   "fieldtype": "Section Break",
+   "label": "Columns of the Purchase Order List",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "load_po_columns",
+   "fieldtype": "Button",
+   "label": "Load Standard Columns"
+  },
+  {
+   "fieldname": "po_list_columns",
+   "fieldtype": "Table",
+   "label": "Purchase Order List",
+   "options": "Procurement Profile Column"
+  },
+  {
+   "fieldname": "pr_list_section",
+   "fieldtype": "Section Break",
+   "label": "Columns of the Purchase Receipt List",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "load_pr_columns",
+   "fieldtype": "Button",
+   "label": "Load Standard Columns"
+  },
+  {
+   "fieldname": "pr_list_columns",
+   "fieldtype": "Table",
+   "label": "Purchase Receipt List",
+   "options": "Procurement Profile Column"
+  },
+  {
+   "fieldname": "pi_list_section",
+   "fieldtype": "Section Break",
+   "label": "Columns of the Purchase Invoice List",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "load_pi_columns",
+   "fieldtype": "Button",
+   "label": "Load Standard Columns"
+  },
+  {
+   "fieldname": "pi_list_columns",
+   "fieldtype": "Table",
+   "label": "Purchase Invoice List",
+   "options": "Procurement Profile Column"
+  },
+  {
    "fieldname": "help_tab",
    "fieldtype": "Tab Break",
    "label": "Help"
@@ -491,7 +587,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-29 22:00:00.000000",
+ "modified": "2026-12-30 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "ProcureAwesome",
  "name": "Procurement Profile",

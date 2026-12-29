@@ -56,7 +56,7 @@
 				</div>
 			</div>
 
-			<ItemGrid ref="grid" :rows="doc.items" :entry="entry" :editable="editable" :allow_price="!!profile.allow_price_change" :allow_sale="!!profile.update_item_prices" :hide_profit="!!profile.hide_profit" :warehouses="company.warehouses" :stock="stock" :default_warehouse="doc.set_warehouse"
+			<ItemGrid ref="grid" :profile="profile.name" :rows="doc.items" :entry="entry" :editable="editable" :allow_price="!!profile.allow_price_change" :allow_sale="!!profile.update_item_prices" :hide_profit="!!profile.hide_profit" :warehouses="company.warehouses" :stock="stock" :default_warehouse="doc.set_warehouse"
 				@change="change" @add="add_entry" @remove="remove" @scan="scan" @help="picking = true" @focus-row="focus_row = $event" @move="move" @uoms="load_uoms" @bulk="bulk = true">
 				<button v-if="editable && is_new && doctype !== PO" class="pa-btn" @click="sourcing = true">{{ doctype === PR ? __("Get from Purchase Order") : __("Get from pending documents") }}</button>
 			</ItemGrid>
@@ -318,14 +318,16 @@ function add_entry() {
 	new_entry();
 	grid.value.focus_scan();
 }
-async function pick_items(names) {
+async function pick_items(picked) {
 	picking.value = false;
-	if (names.length === 1) {
-		entry.value = { ...to_row(await fetch_item({ item_code: names[0] })), _key: "entry" };
-		focus_row.value = entry.value;
-		return grid.value.focus_entry("qty");
+	for (const [item_code, qty] of picked) {
+		try {
+			push(to_row(await fetch_item({ item_code }), qty));
+		} catch (e) {
+			// Frappe has shown why; the other products are still added
+		}
 	}
-	for (const item_code of names) push(to_row(await fetch_item({ item_code })));
+	grid.value && grid.value.focus_scan();
 }
 async function change(row, field, value) {
 	if (row !== entry.value) touch();

@@ -1,0 +1,70 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 23:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "label",
+  "show",
+  "sticky",
+  "width",
+  "column"
+ ],
+ "fields": [
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Column",
+   "in_list_view": 1,
+   "read_only": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "show",
+   "fieldtype": "Check",
+   "label": "Show",
+   "in_list_view": 1,
+   "default": "1",
+   "columns": 1
+  },
+  {
+   "fieldname": "sticky",
+   "fieldtype": "Check",
+   "label": "Sticky",
+   "in_list_view": 1,
+   "default": "0",
+   "columns": 1,
+   "description": "Stays in place at the left while the table scrolls"
+  },
+  {
+   "fieldname": "width",
+   "fieldtype": "Int",
+   "label": "Width",
+   "in_list_view": 1,
+   "non_negative": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "column",
+   "fieldtype": "Data",
+   "label": "Field",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1,
+   "columns": 3
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-30 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "ProcureAwesome",
+ "name": "Procurement Profile Column",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

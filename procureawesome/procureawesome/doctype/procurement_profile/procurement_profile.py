@@ -9,6 +9,7 @@ class ProcurementProfile(Document):
 		self.validate_warehouses()
 		self.validate_users()
 		self.validate_accounts()
+		self.validate_columns()
 
 	def on_update(self):
 		self.add_gst_per_piece_field()
@@ -53,6 +54,11 @@ class ProcurementProfile(Document):
 				if d.company in default_for:
 					frappe.throw(_("Only one default warehouse is allowed for {0}.").format(d.company))
 				default_for.add(d.company)
+
+	def validate_columns(self):
+		from procureawesome.grid import validate_profile
+
+		validate_profile(self)
 
 	def validate_users(self):
 		users = [d.user for d in self.users]

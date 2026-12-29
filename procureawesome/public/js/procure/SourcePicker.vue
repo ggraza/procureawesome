@@ -1,5 +1,5 @@
 <template>
-	<Modal :title="target === PR ? __('Select Purchase Order to receive') : __('Select documents to invoice')" @close="$emit('close')">
+	<Modal :title="source === PO && target !== PR ? __('Select Purchase Order to invoice') : source === PR ? __('Select Purchase Receipt to invoice') : target === PR ? __('Select Purchase Order to receive') : __('Select documents to invoice')" @close="$emit('close')">
 		<input v-model="txt" class="pa-input" data-autofocus :placeholder="__('Search number or vendor...')" @input="later" />
 		<p class="pa-note">{{ __("Tick more than one of the same vendor to combine them.") }}</p>
 		<table class="pa-plain">
@@ -21,9 +21,9 @@
 <script setup>
 import { ref, shallowRef } from "vue";
 import Modal from "./Modal.vue";
-import { PR } from "./config.js";
+import { PO, PR } from "./config.js";
 import { call, date, fmt } from "./utils.js";
-const props = defineProps({ boot: Object, target: String, supplier: String });
+const props = defineProps({ boot: Object, target: String, supplier: String, source: String });
 const emit = defineEmits(["close", "mapped"]);
 const txt = ref("");
 const rows = shallowRef(null);
@@ -31,7 +31,7 @@ const picked = ref([]);
 const busy = ref(false);
 let timer;
 async function load() {
-	rows.value = await call("api.pending_sources", { profile: props.boot.profile.name, target: props.target, supplier: props.supplier, txt: txt.value });
+	rows.value = await call("api.pending_sources", { profile: props.boot.profile.name, target: props.target, supplier: props.supplier, source: props.source, txt: txt.value });
 	picked.value = [];
 }
 load();

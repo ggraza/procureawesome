@@ -105,7 +105,7 @@ const BUTTONS = [
 	{ label: "On a document", items: [["bulk", "Apply Tax / Discount"], ["drafts", "Draft List"], ["arrows", "Previous, Next and Back"]] },
 ];
 const KEYS = [
-	["F4", "Product help"], ["Ctrl + S", "Save"], ["Enter", "In Barcode: load the product. In the top row: next field, and on the last field the row is added. In a lower row: the same column of the next row"],
+	["F4", "Product help. There: Enter selects and goes to Qty, Enter again goes back to search, Ctrl + Enter adds all selected"], ["Ctrl + S", "Save"], ["Enter", "In Barcode: load the product. In the top row: next field, and on the last field the row is added. In a lower row: the same column of the next row"],
 	["Ctrl + Enter", "Add the row at once"], ["Esc", "Undo what is typed in a number box, or close a popup"], ["Tab", "Next box"],
 ];
 

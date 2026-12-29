@@ -6,37 +6,46 @@
 			<div>
 				<button v-if="can.create" class="pa-btn success" :title="__('New')" @click="$emit('create', doctype)"><Icon name="plus" /></button>
 				<button class="pa-btn" :title="__('Refresh')" @click="load(start)"><Icon name="refresh" /></button>
+				<button v-if="cols.may_arrange" class="pa-btn" :title="__('Arrange columns')" @click="choosing = true"><Icon name="layout" /></button>
 				<button class="pa-btn" :title="__('Open the standard list')" @click="open_desk(doctype)"><Icon name="link" /></button>
 			</div>
 		</div>
 
-		<div class="pa-card pa-dates">
-			<label v-for="r in RANGES" :key="r.id"><input v-model="range" type="radio" :value="r.id" @change="r.id !== 'custom' && load(0)" />{{ __(r.label) }}</label>
-			<DateInput v-model="from" :disabled="range !== 'custom'" :aria-label="__('From')" /> <span>{{ __("TO") }}</span>
-			<DateInput v-model="to" :disabled="range !== 'custom'" :aria-label="__('To')" />
+		<button v-if="phone" class="pa-card pa-datehead" :aria-expanded="open_dates" @click="flip_dates"><Icon name="calendar" /><b>{{ range_text }}</b><Icon class="caret" :class="{ shut: !open_dates }" name="down" /></button>
+		<div v-if="!phone || open_dates" class="pa-card pa-dates">
+			<label v-for="r in RANGES" :key="r.id"><input v-model="range" type="radio" :value="r.id" @change="r.id === 'custom' ? use_custom(true) : load(0)" />{{ __(r.label) }}</label>
+			<!-- a click or Tab into a date box switches to Custom -->
+			<span class="pa-between" @pointerdown.capture="use_custom()" @focusin="use_custom()">
+				<DateInput v-model="from" :aria-label="__('From')" @change="nextTick(() => dates_changed('from'))" /> <span>{{ __("TO") }}</span>
+				<DateInput v-model="to" :aria-label="__('To')" @change="nextTick(() => dates_changed('to'))" />
+			</span>
 			<span class="pa-grow" />
 			<button class="pa-btn warn" @click="load(0)">{{ __("Get Data") }}</button>
 			<button class="pa-btn primary" @click="reset">{{ __("Reset") }}</button>
 		</div>
 
-		<div class="pa-card pa-listbox" :class="{ busy }">
-			<table class="pa-list">
-				<colgroup><col v-for="c in columns" :key="c.f" :style="{ width: c.w + 'px' }" /><col style="width: 130px" /></colgroup>
+		<div ref="box" class="pa-card pa-listbox" :class="{ busy }">
+			<!-- the empty column takes the space that is left over, so the others keep their width -->
+			<table class="pa-list" :class="{ phone }" :style="{ width: cols.total + act + 'px' }">
+				<colgroup><col v-for="c in cols.columns" :key="c.f" :style="{ width: cols.width(c) + 'px' }" /><col /><col :style="{ width: act + 'px' }" /></colgroup>
 				<thead>
 					<tr>
-						<th v-for="c in columns" :key="c.f">
-							<button class="sort" :disabled="!sortable(c.f)" @click="sort(c.f)">{{ __(c.label) }}<template v-if="sort_by === c.f">{{ sort_order === "asc" ? " ▲" : " ▼" }}</template></button>
+						<th v-for="c in cols.columns" :key="c.f" :class="cols.head_class(c)" :style="cols.pin_style(c)" @dragover="cols.drag_over($event, c)" @drop.prevent="cols.drop(c)">
+							<!-- not a button: Firefox does not drag those -->
+							<span class="sort" :class="{ can: sortable(c.f) }" :role="sortable(c.f) ? 'button' : null" :tabindex="sortable(c.f) ? 0 : null" :draggable="cols.may_arrange" @dragstart="cols.drag($event, c)" @dragend="cols.drag_end()" @click="sortable(c.f) && sort(c.f)" @keydown.enter="sortable(c.f) && sort(c.f)">{{ __(c.label) }}<template v-if="sort_by === c.f">{{ sort_order === "asc" ? " ▲" : " ▼" }}</template></span>
 							<select v-if="c.type === 'status'" v-model="filters[c.f]" :aria-label="__(c.label)" @change="load(0)"><option value="" /><option v-for="s in boot.statuses[doctype]" :key="s" :value="s">{{ __(s) }}</option></select>
 							<select v-else-if="c.type === 'yesno'" v-model="filters[c.f]" :aria-label="__(c.label)" @change="load(0)"><option value="" /><option value="1">{{ __("Yes") }}</option><option value="0">{{ __("No") }}</option></select>
 							<DateInput v-else-if="c.type === 'date' || c.type === 'datetime'" v-model="filters[c.f]" @change="nextTick(() => load(0))" />
 							<input v-else v-model="filters[c.f]" type="text" :aria-label="__(c.label)" :title="c.type === 'money' ? __('e.g. 5000 or >5000') : ''" @change="load(0)" />
+							<i class="grip" @mousedown.prevent="cols.resize($event, c)" @dblclick="cols.own_width(c)" />
 						</th>
-						<th class="act">{{ __("Actions") }}</th>
+						<th class="rest" />
+						<th class="act" :aria-label="__('Actions')">{{ phone ? "" : __("Actions") }}</th>
 					</tr>
 				</thead>
 				<tbody>
 					<tr v-for="r in rows" :key="r.name" @dblclick="$emit('open', doctype, r.name)">
-						<td v-for="c in columns" :key="c.f" :class="{ r: c.type === 'money' }">
+						<td v-for="c in cols.columns" :key="c.f" :class="[{ r: c.type === 'money' }, cols.pin_class(c)]" :style="cols.pin_style(c)">
 							<a v-if="c.f === 'name'" href="#" @click.prevent="$emit('open', doctype, r.name)">{{ r.name }}</a>
 							<span v-else-if="c.type === 'status'" class="pa-chip" :class="STATUS_COLOR[r.status] || 'grey'">{{ __(r.status) }}</span>
 							<template v-else-if="c.type === 'money'">{{ fmt(r[c.f] || r.grand_total) }}</template>
@@ -46,13 +55,14 @@
 							<template v-else-if="c.f === 'owner'">{{ r.owner_name }}</template>
 							<template v-else>{{ r[c.f] }}</template>
 						</td>
+						<td class="rest" />
 						<td class="act">
-							<button class="pa-iconbtn" :title="r.docstatus === 0 && can.write ? __('Edit') : __('View')" @click="$emit('open', doctype, r.name)"><Icon :name="r.docstatus === 0 && can.write ? 'edit' : 'eye'" /></button>
-							<button v-if="r.docstatus === 0 && can.delete && boot.profile.allow_delete" class="pa-iconbtn" :title="__('Delete')" @click="remove(r)"><Icon name="trash" /></button>
-							<button class="pa-iconbtn" :title="__('More')" @click.stop="open_menu($event, r)"><Icon name="menu" /></button>
+							<button v-if="!phone" class="pa-iconbtn" :title="r.docstatus === 0 && can.write ? __('Edit') : __('View')" @click="$emit('open', doctype, r.name)"><Icon :name="r.docstatus === 0 && can.write ? 'edit' : 'eye'" /></button>
+							<button v-if="!phone && deletable(r)" class="pa-iconbtn" :title="__('Delete')" @click="remove(r)"><Icon name="trash" /></button>
+							<button class="pa-iconbtn" :title="__('More')" @click.stop="open_menu($event, r)"><Icon :name="phone ? 'dots' : 'menu'" /></button>
 						</td>
 					</tr>
-					<tr v-if="loaded && !rows.length"><td :colspan="columns.length + 1" class="none">{{ __("No {0} found.", [__(doctype)]) }}</td></tr>
+					<tr v-if="loaded && !rows.length"><td :colspan="cols.columns.length + 2" class="none">{{ __("No {0} found.", [__(doctype)]) }}</td></tr>
 				</tbody>
 			</table>
 		</div>
@@ -69,20 +79,24 @@
 		</div>
 		<div class="pa-totalbar">{{ __("Net Total") }}: {{ fmt(total) }}<span>{{ __("Rounded Total") }}: {{ fmt(rounded) }}</span></div>
 
+		<ColumnsDialog v-if="choosing" :cols="cols" @close="choosing = false" />
 		<div v-if="menu" class="pa-menu" :style="menu.style">
-			<button @click="$emit('open', doctype, menu.row.name)">{{ __("Open") }}</button>
+			<button @click="$emit('open', doctype, menu.row.name)">{{ phone && menu.row.docstatus === 0 && can.write ? __("Edit") : __("Open") }}</button>
 			<button v-if="next_of(menu.row)" @click="make(menu.row)">{{ next_of(menu.row) === PR ? __("Create Purchase Receipt") : __("Create Purchase Invoice") }}</button>
 			<button @click="print(doctype, menu.row.name, boot.profile)">{{ __("Print") }}</button>
 			<button @click="open_desk(doctype, menu.row.name)">{{ __("Open standard form") }}</button>
+			<button v-if="phone && deletable(menu.row)" class="bad" @click="remove(menu.row)">{{ __("Delete") }}</button>
 		</div>
 	</div>
 </template>
 <script setup>
 import { computed, nextTick, reactive, ref, shallowRef } from "vue";
 import Icon from "./Icon.vue";
+import ColumnsDialog from "./ColumnsDialog.vue";
 import DateInput from "./DateInput.vue";
+import { use_columns } from "./columns.js";
 import { DATE_FIELD, LIST_COLUMNS, PI, PO, PR } from "./config.js";
-import { alert, call, confirm, date, fmt, open_desk, print, remember, STATUS_COLOR, time } from "./utils.js";
+import { alert, call, confirm, date, fmt, open_desk, phone, print, remember, STATUS_COLOR, time } from "./utils.js";
 
 const props = defineProps({ boot: Object, doctype: String, preset: Object });
 const emit = defineEmits(["open", "create", "mapped"]);
@@ -91,13 +105,24 @@ const RANGES = [
 	{ id: "7", label: "Last 7 Days" }, { id: "30", label: "Last 30 Days" }, { id: "custom", label: "Custom" },
 ];
 const can = computed(() => props.boot.permissions[props.doctype]);
-const columns = computed(() => LIST_COLUMNS[props.doctype]);
 
 const search = ref("");
 const range = ref("all");
 const from = ref("");
 const to = ref("");
 const filters = reactive({ ...(props.preset || {}) });
+const box = ref(null);
+const choosing = ref(false);
+const act = computed(() => (phone.value ? 46 : 130));
+const cols = use_columns({
+	table: props.doctype, profile: props.boot.profile.name, defs: LIST_COLUMNS[props.doctype], box, always: ["name"],
+	forced: (c) => !!filters[c.f], // a hidden column that filters the list has to be seen
+	on_hide(c) {
+		if (!filters[c.f]) return;
+		delete filters[c.f];
+		load(0);
+	},
+});
 const sort_by = ref("creation");
 const sort_order = ref("desc");
 const start = ref(0);
@@ -126,6 +151,33 @@ function dates() {
 		custom: [from.value, to.value],
 	}[range.value];
 }
+// ------------------------------------------------------------- custom dates
+function use_custom(reload) {
+	if (range.value === "custom" && !reload) return;
+	range.value = "custom";
+	// the dates used last, else today
+	const today = frappe.datetime.get_today();
+	const last = remember("dates") || {};
+	from.value = from.value || last.from || today;
+	to.value = to.value || last.to || today;
+	load(0);
+}
+function dates_changed(which) {
+	if (from.value && to.value && from.value > to.value) which === "from" ? (to.value = from.value) : (from.value = to.value);
+	if (from.value || to.value) remember("dates", { from: from.value, to: to.value });
+	load(0);
+}
+const open_dates = ref(!!remember("open_dates"));
+function flip_dates() {
+	open_dates.value = !open_dates.value;
+	remember("open_dates", open_dates.value);
+}
+const range_text = computed(() => {
+	if (range.value !== "custom") return __("Dates") + ": " + __(RANGES.find((r) => r.id === range.value).label);
+	return [date(from.value) || "...", date(to.value) || "..."].join(" - ");
+});
+const deletable = (r) => r.docstatus === 0 && can.value.delete && props.boot.profile.allow_delete;
+
 async function load(at) {
 	const mine = ++seq;
 	busy.value = true;

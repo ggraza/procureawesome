@@ -2,7 +2,10 @@
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Coalesce, Min, Sum
 from frappe.utils import flt, getdate, nowdate
+from pypika.functions import NullIf
+from pypika.terms import Case
 
 from procureawesome import pricing
 from procureawesome.profile import Access
@@ -247,43 +250,94 @@ def get_item(profile, company, search=None, item_code=None, uom=None, supplier=N
 
 
 @frappe.whitelist()
-def search_items(profile, txt="", warehouse=None, item_group=None, start=0):
+def item_groups(profile):
+	"""Groups to filter by, as a tree: those of the profile, or all."""
 	access = Access(profile)
 	frappe.has_permission("Item", "read", throw=True)
-	item, code = frappe.qb.DocType("Item"), frappe.qb.DocType("Item Barcode")
-	query = frappe.qb.from_(item).where(
-		(item.disabled == 0) & (item.is_purchase_item == 1) & (item.has_variants == 0)
-	)
+	filters = {"name": ["in", access.item_groups]} if access.item_groups else {"parent_item_group": ["is", "set"]}
+	out, open_until = [], []
+	for g in frappe.get_all("Item Group", filters, ["name", "lft", "rgt"], order_by="lft"):
+		while open_until and open_until[-1] < g.lft:
+			open_until.pop()
+		out.append({"name": g.name, "level": len(open_until)})
+		open_until.append(g.rgt)
+	return out
+
+
+def _number_filter(column, value):
+	"""5, >5, >=5, <5 or <=5"""
+	value = value.replace(",", "").replace(" ", "")
+	op = next((o for o in (">=", "<=", ">", "<") if value.startswith(o)), "")
+	number = flt(value[len(op) :])
+	return {">=": column >= number, "<=": column <= number, ">": column > number, "<": column < number, "": column == number}[op]
+
+
+@frappe.whitelist()
+def search_items(profile, txt="", warehouse=None, item_group=None, start=0, columns=None, sort_by="name", sort_order="asc"):
+	"""Products for the popup. `columns` is {column: text} of the boxes under the headings."""
+	access = Access(profile)
+	frappe.has_permission("Item", "read", throw=True)
+	item, code, bin_ = frappe.qb.DocType("Item"), frappe.qb.DocType("Item Barcode"), frappe.qb.DocType("Bin")
+	warehouses = [warehouse] if warehouse in access.all_warehouses else access.all_warehouses
+	in_stock = (
+		frappe.qb.from_(bin_).select(bin_.item_code, Sum(bin_.actual_qty).as_("qty"))
+		.where(bin_.warehouse.isin(warehouses or [""])).groupby(bin_.item_code)
+	).as_("in_stock")  # fmt: skip
+	first_code = (
+		frappe.qb.from_(code).select(code.parent, Min(code.barcode).as_("barcode")).where(code.idx == 1).groupby(code.parent)
+	).as_("first_code")
+	stock = Coalesce(in_stock.qty, 0)
+	uom = Coalesce(NullIf(item.purchase_uom, ""), item.stock_uom)  # get_item adds the row in this UOM
+	query = (
+		frappe.qb.from_(item)
+		.left_join(in_stock).on(in_stock.item_code == item.name)
+		.left_join(first_code).on(first_code.parent == item.name)
+		.where((item.disabled == 0) & (item.is_purchase_item == 1) & (item.has_variants == 0))
+	)  # fmt: skip
+
+	def has_barcode(like):
+		return item.name.isin(frappe.qb.from_(code).select(code.parent).where(code.barcode.like(like)))
+
 	# every word must match, in any order
 	for word in (txt or "").split():
 		like = f"%{word}%"
-		with_code = frappe.qb.from_(code).select(code.parent).where(code.barcode.like(like))
-		query = query.where(item.name.like(like) | item.item_name.like(like) | item.name.isin(with_code))
+		query = query.where(item.name.like(like) | item.item_name.like(like) | has_barcode(like))
+	fields = {"name": item.name, "item_name": item.item_name, "item_group": item.item_group, "uom": uom}
+	for column, value in (frappe.parse_json(columns) or {}).items():
+		value = str(value or "").strip()
+		if not value:
+			continue
+		if column == "actual_qty":
+			query = query.where(_number_filter(stock, value))
+		elif column == "barcode":
+			query = query.where(has_barcode(f"%{value}%"))
+		elif column in fields:
+			for word in value.split():
+				query = query.where(fields[column].like(f"%{word}%"))
+
 	groups = access.item_groups
 	if item_group:
 		picked = Access._expand("Item Group", [item_group])
 		groups = [g for g in picked if not groups or g in groups] or [""]
 	if groups:
 		query = query.where(item.item_group.isin(groups))
+
+	order = frappe.qb.desc if sort_order == "desc" else frappe.qb.asc
+	by = {**fields, "barcode": first_code.barcode, "actual_qty": stock}.get(sort_by, item.name)
+	if sort_by == "barcode":
+		query = query.orderby(Case().when(first_code.barcode.isnull(), 1).else_(0))  # without a barcode: always last
 	rows = (
-		query.select(item.name, item.item_name, item.item_group, item.stock_uom)
-		.orderby(item.item_name)
+		query.select(
+			item.name, item.item_name, item.item_group, item.stock_uom, uom.as_("uom"), stock.as_("actual_qty"), first_code.barcode
+		)
+		.orderby(by, order=order)
+		.orderby(item.name)  # equal values keep their place from page to page
 		.limit(50)
 		.offset(frappe.utils.cint(start))
 		.run(as_dict=True)
 	)
-	names = [r.name for r in rows] or [""]
-	codes = {}
-	for b in frappe.get_all("Item Barcode", {"parent": ["in", names]}, ["parent", "barcode"], order_by="idx desc"):
-		codes[b.parent] = b.barcode
-	warehouses = [warehouse] if warehouse in access.all_warehouses else access.all_warehouses
-	stock = {}
-	for b in frappe.get_all(
-		"Bin", {"item_code": ["in", names], "warehouse": ["in", warehouses or [""]]}, ["item_code", "actual_qty"]
-	):
-		stock[b.item_code] = stock.get(b.item_code, 0) + flt(b.actual_qty)
 	for r in rows:
-		r.barcode, r.actual_qty = codes.get(r.name), stock.get(r.name, 0)
+		r.actual_qty = flt(r.actual_qty)
 	return rows
 
 

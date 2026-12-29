@@ -12,7 +12,7 @@ from frappe.utils import cint, flt, getdate, nowdate, nowtime
 
 from pypika.terms import Case
 
-from procureawesome import account, discount, pricing, row_taxes
+from procureawesome import account, discount, grid, pricing, row_taxes
 from procureawesome.items import pricing_for, refresh_sale_rates, stock_map, supplier_gst_per_piece
 from procureawesome.profile import Access, user_profiles
 from procureawesome.setup import install
@@ -52,6 +52,7 @@ def get_boot(profile=None):
 	return {
 		**common,
 		"look": account.look(doc),
+		"grid": grid.for_screen(access),
 		"profiles": profiles,
 		"profile": {
 			"name": doc.name,
@@ -60,7 +61,7 @@ def get_boot(profile=None):
 				for f in (
 					"company", "supplier", "bypass_purchase_receipt", "allow_direct_receipt", "allow_direct_invoice",
 					"allow_submit", "allow_cancel", "allow_delete", "allow_price_change", "hide_profit", "letter_head", "update_item_prices",
-					"allow_gst_per_piece",
+					"allow_gst_per_piece", "ask_source_on_new",
 				)
 			},
 			"print_formats": {PO: doc.po_print_format, PR: doc.pr_print_format, PI: doc.pi_print_format},
@@ -673,7 +674,7 @@ def close_order(profile, name, close):
 
 # ---------------------------------------------------------------- PO -> receipt / invoice
 @frappe.whitelist()
-def pending_sources(profile, target, supplier=None, txt=""):
+def pending_sources(profile, target, supplier=None, txt="", source=None):
 	"""Documents that can still be turned into `target`."""
 	access = Access(profile)
 	if target == PR or access.bypass_purchase_receipt:
@@ -682,6 +683,9 @@ def pending_sources(profile, target, supplier=None, txt=""):
 		groups = [PR]
 	if target == PI and access.bypass_purchase_receipt:
 		groups.append(PR)  # receipts made before the bypass was switched on
+
+	if source:
+		groups = [g for g in groups if g == source]
 
 	out = []
 	for source in groups:

@@ -48,11 +48,11 @@ Net TP       = ({{ _("After Disc") }} + GST + Adv Tax
 		<div class="box"><h3>{{ _("Keyboard") }}</h3><table>
 			{{ key("Enter", _("Next field; in a lower row, the same column of the next row")) }}
 			{{ key("Ctrl + Enter", _("Add the row at once")) }}
-			{{ key("F4", _("Product help")) }}
+			{{ key("F4", _("Product help: Enter selects, type the Qty, Ctrl + Enter adds all")) }}
 			{{ key("Ctrl + S", _("Save")) }}
 		</table></div>
 		<div class="box"><h3>{{ _("Barcode scanner") }}</h3><p>{{ _("Any USB or Bluetooth scanner that types like a keyboard works. Scan into the Barcode box of the top row. The same product at the same price adds to its row.") }}</p></div>
-		<div class="box"><h3>{{ _("Make it yours") }}</h3><p>{{ _("Click your picture at the top right > My Settings: theme, template, menu style, buttons, language, password and photo. Column widths and hidden columns are saved with the round button above the items.") }}</p></div>
+		<div class="box"><h3>{{ _("Make it yours") }}</h3><p>{{ _("Click your picture at the top right > My Settings: theme, template, menu style, buttons, language, password and photo. Drag the headings of the items or of a list to move columns. Arrange columns hides them or makes them sticky, so they stay in view while you scroll. Your layout is saved by itself.") }}</p></div>
 		<div class="box"><h3>{{ _("Something is missing?") }}</h3><p>{{ _("Your Procurement Profile decides which companies, warehouses, item groups and buttons you see. Ask your administrator to change it.") }}</p></div>
 	</aside>
 {%- elif part == "profile" %}
@@ -63,7 +63,7 @@ Net TP       = ({{ _("After Disc") }} + GST + Adv Tax
 			{{ step(2, _("What they may see"), _("Allowed Companies, Warehouses and Item Groups. Empty means: only the default company, all its warehouses, all item groups. Tick one default warehouse per company.")) }}
 			{{ step(3, _("The flow"), _("Bypass Purchase Receipt on: Order > Invoice with Update Stock. Off: Order > Receipt > Invoice.")) }}
 			{{ step(4, _("Price lists"), _("Buying, Sale and MRP lists fill Unit Price, Sale Rate and M.R.P. Prices per piece are converted to the UOM of the row.")) }}
-			{{ step(5, _("Look"), _("Choose the theme, template and menu styles users start with, and whether they may choose their own.")) }}
+			{{ step(5, _("Look"), _("Choose the theme, template and menu styles users start with, and the order, width and visibility of the item columns. Two switches decide whether users may choose their own.")) }}
 		</ol>
 	</section>
 	<aside>
@@ -72,6 +72,7 @@ Net TP       = ({{ _("After Disc") }} + GST + Adv Tax
 			{{ row(_("Price, Discount and Tax Change"), _("Off: prices come from the order, the last purchase or the price list")) }}
 			{{ row(_("Hide Sale Rate and Profit"), _("On the screen and on the prints of this app")) }}
 			{{ row(_("Without Order / Receipt"), _("Allows a direct receipt or invoice")) }}
+			{{ row(_("Ask on New"), _("New receipt or invoice asks: from an order, from a receipt, or empty")) }}
 		</table></div>
 		<div class="box"><h3>{{ _("Good to know") }}</h3><p>{{ _("The profile governs only this screen. Users with rights on the standard ERPNext forms can still use those, so limit them with roles and user permissions.") }}</p></div>
 	</aside>

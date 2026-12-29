@@ -4,18 +4,18 @@
 		<slot />
 		<span class="pa-grow" />
 		<button v-if="editable && allow_price && !off.has('bulk')" class="pa-btn" :disabled="!rows.length" :title="__('Set tax and special discount on all items')" @click="$emit('bulk')">{{ __("Apply Tax / Discount") }}</button>
-		<span class="pa-note">{{ __("{0} fields hidden", [hidden_count]) }}</span>
-		<button class="pa-iconbtn" :title="__('Choose columns')" @click="choosing = true"><Icon name="dots" /></button>
-		<button class="pa-iconbtn round" :title="__('Save column layout')" @click="save_layout"><Icon name="save" /></button>
+		<span class="pa-note">{{ __("{0} fields hidden", [cols.available.length - cols.columns.length]) }}</span>
+		<button v-if="cols.may_arrange" class="pa-iconbtn" :title="__('Arrange columns')" @click="choosing = true"><Icon name="dots" /></button>
 	</div>
 
 	<div ref="box" class="pa-gridbox" @keydown="on_key" @focusin="on_focus">
-		<table class="pa-grid" :style="{ width: total_width + 'px' }">
-			<colgroup><col style="width: 56px" /><col v-for="c in columns" :key="c.f" :style="{ width: width(c) + 'px' }" /><col style="width: 46px" /></colgroup>
+		<table class="pa-grid" :style="{ width: cols.total + 102 + 'px' }">
+			<colgroup><col style="width: 56px" /><col v-for="c in cols.columns" :key="c.f" :style="{ width: cols.width(c) + 'px' }" /><col style="width: 46px" /></colgroup>
 			<thead>
 				<tr>
 					<th class="sr">{{ __("Sr.") }}</th>
-					<th v-for="c in columns" :key="c.f" :title="c.help ? __(c.help) : ''">{{ __(c.label) }}<i class="grip" @mousedown.prevent="resize($event, c)" @dblclick="widths[c.f] = c.w" /></th>
+					<th v-for="c in cols.columns" :key="c.f" :title="c.help ? __(c.help) : ''" :class="cols.head_class(c)" :style="cols.pin_style(c)" :draggable="cols.may_arrange"
+						@dragstart="cols.drag($event, c)" @dragend="cols.drag_end()" @dragover="cols.drag_over($event, c)" @drop.prevent="cols.drop(c)">{{ __(c.label) }}<i class="grip" draggable="true" @dragstart.prevent.stop @mousedown.prevent="cols.resize($event, c)" @dblclick="cols.own_width(c)" /></th>
 					<th class="act">{{ __("Action") }}</th>
 				</tr>
 			</thead>
@@ -27,7 +27,7 @@
 							<span v-if="editable" class="handle" draggable="true" :title="__('Drag to move')" @dragstart="drag_start($event, row)" @dragend="dragging = over = null"><Icon name="grip" /></span>{{ rows.indexOf(row) + 1 }}
 						</template>
 					</td>
-					<td v-for="c in columns" :key="c.f" :class="cell_class(c, row)">
+					<td v-for="c in cols.columns" :key="c.f" :class="[cell_class(c, row), cols.pin_class(c)]" :style="cols.pin_style(c)">
 						<input v-if="c.type === 'barcode' && row === entry" ref="scan" v-model="row.barcode" data-edit="barcode" :placeholder="__('Scan or type')" @keydown.enter.prevent.stop="on_scan" />
 						<button v-else-if="c.type === 'name' && row === entry" class="link" @click="$emit('help')">{{ row.item_name || __("Search product...") }}</button>
 						<template v-else-if="can_edit(c, row)">
@@ -43,61 +43,34 @@
 						<button v-else-if="editable" class="del" :title="__('Remove row')" @click="$emit('remove', row)"><Icon name="trash" /></button>
 					</td>
 				</tr>
-				<tr v-if="!rows.length && !editable"><td :colspan="columns.length + 2" class="none">{{ __("No items") }}</td></tr>
+				<tr v-if="!rows.length && !editable"><td :colspan="cols.columns.length + 2" class="none">{{ __("No items") }}</td></tr>
 			</tbody>
 			<tfoot>
-				<tr><td class="sr" /><td v-for="c in columns" :key="c.f" class="r">{{ c.sum && c.f !== "_stock" ? fmt_sum(c) : "" }}</td><td class="act" /></tr>
+				<tr><td class="sr" /><td v-for="c in cols.columns" :key="c.f" class="r" :class="cols.pin_class(c)" :style="cols.pin_style(c)">{{ c.sum && c.f !== "_stock" ? fmt_sum(c) : "" }}</td><td class="act" /></tr>
 			</tfoot>
 		</table>
 	</div>
 
-	<Modal v-if="choosing" :title="__('Columns')" :width="560" @close="choosing = false">
-		<div class="pa-columns"><label v-for="c in available" :key="c.f"><input type="checkbox" :checked="!hidden[c.f]" :disabled="c.f === 'item_name' || c.f === 'qty'" @change="hidden[c.f] = !$event.target.checked" />{{ __(c.label) }}</label></div>
-		<template #footer>
-			<button class="pa-btn" @click="reset_layout">{{ __("Reset") }}</button>
-			<button class="pa-btn primary" @click="save_layout(), (choosing = false)">{{ __("Save") }}</button>
-		</template>
-	</Modal>
+	<ColumnsDialog v-if="choosing" :cols="cols" @close="choosing = false" />
 </template>
 <script setup>
-import { computed, nextTick, reactive, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import Icon from "./Icon.vue";
-import Modal from "./Modal.vue";
+import ColumnsDialog from "./ColumnsDialog.vue";
 import NumInput from "./NumInput.vue";
 import { GRID_COLUMNS } from "./config.js";
-import { alert, hidden as off, num, remember, show } from "./utils.js";
+import { use_columns } from "./columns.js";
+import { hidden as off, num, show } from "./utils.js";
 
-const props = defineProps({ rows: Array, entry: Object, editable: Boolean, allow_price: Boolean, allow_sale: Boolean, hide_profit: Boolean, warehouses: Array, stock: Object, default_warehouse: String });
+const props = defineProps({ profile: String, rows: Array, entry: Object, editable: Boolean, allow_price: Boolean, allow_sale: Boolean, hide_profit: Boolean, warehouses: Array, stock: Object, default_warehouse: String });
 const emit = defineEmits(["change", "add", "remove", "scan", "help", "focus-row", "move", "uoms", "bulk"]);
 const box = ref(null);
 const scan = ref(null);
 const lines = computed(() => (props.editable ? [props.entry, ...props.rows] : props.rows));
 
 // ------------------------------------------------------------- columns
-const saved = remember("grid") || {};
-const hidden = reactive(saved.hidden || Object.fromEntries(GRID_COLUMNS.filter((c) => c.hidden).map((c) => [c.f, true])));
-const widths = reactive(saved.widths || {});
-const available = computed(() => GRID_COLUMNS.filter((c) => !(c.profit && props.hide_profit)));
-const columns = computed(() => available.value.filter((c) => !hidden[c.f]));
-const hidden_count = computed(() => available.value.length - columns.value.length);
-const width = (c) => widths[c.f] || c.w;
-const total_width = computed(() => columns.value.reduce((t, c) => t + width(c), 102));
+const cols = use_columns({ table: "items", profile: props.profile, defs: GRID_COLUMNS, box, always: ["item_name", "qty"], left: 56, may_show: (c) => !(c.profit && props.hide_profit) });
 const choosing = ref(false);
-function save_layout() {
-	remember("grid", { hidden: { ...hidden }, widths: { ...widths } });
-	alert(__("Column layout saved"));
-}
-function reset_layout() {
-	GRID_COLUMNS.forEach((c) => (hidden[c.f] = !!c.hidden));
-	Object.keys(widths).forEach((k) => delete widths[k]);
-}
-function resize(e, c) {
-	const from = e.clientX, was = width(c);
-	const move = (ev) => (widths[c.f] = Math.max(44, was + ev.clientX - from));
-	const up = () => (window.removeEventListener("mousemove", move), window.removeEventListener("mouseup", up));
-	window.addEventListener("mousemove", move);
-	window.addEventListener("mouseup", up);
-}
 
 // ------------------------------------------------------------- cells
 function can_edit(c, row) {

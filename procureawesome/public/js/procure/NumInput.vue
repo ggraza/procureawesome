@@ -4,13 +4,13 @@
 <script setup>
 import { computed, ref } from "vue";
 import { alert, fmt_short, num, show, to_decimals } from "./utils.js";
-const props = defineProps({ modelValue: [Number, String], short: Number, kind: String });
+const props = defineProps({ modelValue: [Number, String], short: Number, kind: String, blank: Boolean });
 const emit = defineEmits(["update:modelValue"]);
 const el = ref(null);
 const focused = ref(false);
 const text = ref("");
 let start = "";
-const shown = computed(() => (props.kind ? show(props.kind, props.modelValue) : fmt_short(props.modelValue, props.short)));
+const shown = computed(() => (props.blank && !num(props.modelValue) ? "" : props.kind ? show(props.kind, props.modelValue) : fmt_short(props.modelValue, props.short)));
 function on_focus() {
 	start = text.value = String(num(props.modelValue));
 	focused.value = true;

@@ -1,4 +1,4 @@
-import { shallowReactive } from "vue";
+import { ref, shallowReactive } from "vue";
 
 export function call(method, args, opts = {}) {
 	return Promise.resolve(
@@ -9,6 +9,12 @@ export const num = (v) => Number(v) || 0;
 
 // Decimals of the Procurement Profile; null = not set there. App.vue fills this in.
 export const decimals = shallowReactive({ qty: null, rate: null, value: null, tax_amount: null, tax_percent: null, discount_percent: null });
+// phone width: the style sheet uses the same limit
+const narrow = window.matchMedia("(max-width: 700px)");
+export const phone = ref(narrow.matches);
+narrow.addEventListener("change", (e) => (phone.value = e.matches));
+// column layouts: { tables: { items | doctype: { layout, own } }, may_change, can_set_profile }; App.vue fills this in
+export const grid = shallowReactive({ tables: {} });
 // buttons the user switched off under My Settings; App.vue fills this in
 export const hidden = shallowReactive(new Set());
 // [fewest, most] decimals shown while the profile leaves a kind open

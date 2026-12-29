@@ -42,6 +42,7 @@ Only System Manager and Purchase Master Manager can edit a profile. Do not give 
 | Allowed Item Groups | Empty = all. A parent group allows everything under it |
 | **Bypass Purchase Receipt** | **On:** Order → Purchase Invoice with Update Stock. **Off:** Order → Purchase Receipt → Purchase Invoice without Update Stock |
 | Allow Purchase Receipt / Invoice without ... | Direct documents, without a Purchase Order |
+| Ask Where to Get Items From on New | New receipt or invoice asks first: Purchase Order, Purchase Receipt or empty |
 | Allow Submit / Cancel / Delete Draft | On top of the role permissions |
 | Allow Price, Discount and Tax Change | Off: prices come from the source document, last purchase or price list |
 | Hide Sale Rate and Profit Columns | On the screen and in the app's print formats. The values stay correct in the database |
@@ -62,6 +63,10 @@ ERPNext forms can still use those, so limit them with role and user permissions 
 - **Theme, template, sidebar and navbar:** 23 themes, 4 templates (Modern, Classic, Compact, Flat), 6 sidebar and 4 navbar styles.
   The defaults are on the Procurement Profile, tab **Look**. Users choose their own under **My Settings**, unless
   *Users may choose their own look* is off. Their choice is kept in *Procurement User Preference* and follows them to other devices.
+- **Columns of the items table and the three lists:** users drag headings to move columns, drag the edge for the width, and hide columns or make
+  them sticky (they stay at the left while the table scrolls) with the button *Arrange columns*.
+  It is saved per user on the server. The layouts of a profile are the tables under **Columns** on its Look tab; whoever may edit the profile can
+  also set them from the screen (*Arrange columns* > *Save for the profile*). *Users may arrange their own columns* off = everybody gets the profile's.
 - **Procurement Theme Log** records every change: user, profile, setting, old value, new value, time.
 - **My Settings** (click the picture at the top right): name, picture, mobile number, password, language, theme, template and menus,
   top bar and buttons, keyboard shortcuts. It only ever changes the account of the signed-in user.
@@ -78,8 +83,11 @@ ERPNext forms can still use those, so limit them with role and user permissions 
 | Enter in the top row | Next field; on the last field the row is added |
 | Ctrl+Enter or + | Add the row at once |
 | Enter in a lower row | Same column, next row |
-| F4 | Product help |
+| F4 | Product help. Enter selects and goes to Qty, Enter again goes back to search, Ctrl+Enter adds all selected |
 | Ctrl+S | Save |
+
+Product help can be filtered by item group and by the box under each heading (Stock takes 5, >5, <=0). Click a heading to sort by it;
+the sorting is remembered.
 
 Scanning a product again at the same price adds to its row.
 

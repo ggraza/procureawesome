@@ -78,7 +78,8 @@
 			</template>
 		</div>
 		<Settings v-if="settings" :boot="boot" :start="settings" @close="close_settings" @preview="preview = $event" @look="set_look" @me="boot = { ...boot, me: $event }" @leave="may_leave().then($event)" />
-		<SourcePicker v-if="picking" :boot="boot" :target="picking" @close="picking = null" @mapped="open_mapped" />
+		<NewFrom v-if="asking_source" :target="asking_source.target" :choices="asking_source.choices" @close="asking_source = null" @pick="start_from" />
+		<SourcePicker v-if="picking" :boot="boot" :target="picking.target" :source="picking.source" @close="picking = null" @mapped="open_mapped" />
 	</div>
 </template>
 <script setup>
@@ -87,6 +88,7 @@ import Icon from "./Icon.vue";
 import Dashboard from "./Dashboard.vue";
 import ListView from "./ListView.vue";
 import DocForm from "./DocForm.vue";
+import NewFrom from "./NewFrom.vue";
 import SourcePicker from "./SourcePicker.vue";
 import Avatar from "./Avatar.vue";
 import Brand from "./Brand.vue";
@@ -94,7 +96,7 @@ import Guide from "./Guide.vue";
 import Settings from "./Settings.vue";
 import { is_dark, variables } from "./themes.js";
 import { FROM_SLUG, MENU, PI, PO, PR, SLUG } from "./config.js";
-import { call, confirm, decimals, hidden, open_desk, remember } from "./utils.js";
+import { call, confirm, decimals, grid, hidden, open_desk, remember } from "./utils.js";
 
 const boot = shallowRef(null);
 const page = ref("dashboard");
@@ -104,7 +106,8 @@ const seed = shallowRef(null);
 const preset = shallowRef(null);
 const form = ref(null);
 const form_key = ref(0);
-const picking = ref(null);
+const picking = ref(null); // { target, source }
+const asking_source = ref(null);
 const folded = ref(remember("narrow") ?? window.innerWidth < 1100);
 const shut = reactive(remember("menu") || {});
 const pop = ref(null);
@@ -192,6 +195,7 @@ function toggle_group(label) {
 async function load(profile) {
 	const b = await call("api.get_boot", { profile: profile || remember("profile") });
 	Object.assign(decimals, b.decimals);
+	if (b.grid) Object.assign(grid, b.grid);
 	boot.value = b;
 	keep_look();
 	set_title();
@@ -249,10 +253,22 @@ function open_list(dt, columns) {
 function create(dt) {
 	const p = boot.value.profile;
 	const direct = dt === PR ? p.allow_direct_receipt : dt === PI ? p.allow_direct_invoice : true;
-	if (direct) {
+	if (dt !== PO && p.ask_source_on_new) {
+		const sources = dt === PR ? [PO] : p.bypass_purchase_receipt ? [PO, PR] : [PR];
+		const choices = [...sources.filter((d) => boot.value.permissions[d].read), ...(direct ? ["new"] : [])];
+		// a question with one answer is only a delay
+		if (choices.length > 1) asking_source.value = { target: dt, choices };
+		else if (choices.length) start_from(choices[0], dt);
+		return;
+	}
+	start_from(direct ? "new" : undefined, dt);
+}
+function start_from(source, target) {
+	asking_source.value = null;
+	if (source === "new") {
 		seed.value = null;
-		go(dt, "new");
-	} else picking.value = dt;
+		go(target, "new");
+	} else picking.value = { target, source };
 }
 async function open_mapped(packed) {
 	if (!(await may_leave())) return;

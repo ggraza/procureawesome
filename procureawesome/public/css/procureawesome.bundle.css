@@ -112,9 +112,9 @@ select.pa-input { padding-right: 4px; }
 .pa-dates input[type="radio"] { width: 16px; height: 16px; margin: 0; accent-color: var(--amber); }
 .pa-dates .pa-input { width: 138px; }
 .pa-listbox { padding: 0; overflow: auto; max-height: calc(100vh - 270px); min-height: 180px; }
-.pa-list { table-layout: fixed; border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1330px; }
+.pa-list { table-layout: fixed; border-collapse: separate; border-spacing: 0; min-width: 100%; }
 .pa-list th { position: sticky; top: 0; z-index: 3; background: var(--thead); padding: 9px 7px; text-align: left; font-weight: 600; border-bottom: 1px solid var(--line); vertical-align: top; }
-.pa-list th .sort { border: 0; background: none; padding: 0 0 5px; font-weight: 600; color: var(--ink); opacity: 1; display: block; }
+.pa-list th .sort { padding: 0 0 5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pa-list th .sort.can { cursor: pointer; }
 .pa-list th input, .pa-list th select { width: 100%; height: 27px; border: 1px solid var(--line2); border-radius: 3px; background: var(--card); color: var(--ink); padding: 0 5px; font: inherit; font-size: 12px; }
 .pa-list td { padding: 8px 7px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; background: var(--card); }
 .pa-list tbody tr:nth-child(even) td { background: var(--thead); } .pa-list tbody tr:hover td { background: var(--hover); }
@@ -150,7 +150,7 @@ select.pa-input { padding-right: 4px; }
 .pa-gridbox { overflow: auto; max-height: max(320px, calc(100vh - 330px)); border: 1px solid var(--line2); }
 .pa-grid { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .pa-grid th { position: sticky; top: 0; z-index: 4; background: var(--thead); font-size: 12px; font-weight: 600; text-align: center; vertical-align: bottom; padding: 6px 4px; border-right: 1px solid var(--line); border-bottom: 2px solid var(--line2); line-height: 1.3; }
-.pa-grid th .grip { position: absolute; right: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 1; } .pa-grid th .grip:hover { background: var(--line2); }
+.pa-grid th .grip, .pa-list th .grip { position: absolute; right: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 1; } .pa-grid th .grip:hover, .pa-list th .grip:hover { background: var(--line2); }
 .pa-grid td { height: var(--row); padding: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--card); }
 .pa-grid td > span:not(.handle) { display: block; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pa-grid td.ro { background: var(--ro); } .pa-grid td.r { text-align: right; } .pa-grid td.strong { font-weight: 600; } .pa-grid td.neg { color: var(--bad-ink); }
@@ -244,3 +244,21 @@ select.pa-input { padding-right: 4px; }
 @media (max-width: 700px) {
 	.pa-modal.pa-settings { flex-direction: column; height: 90vh; } .pa-settings aside { width: auto; display: flex; padding: 8px; gap: 4px; overflow-x: auto; } .pa-settings aside h4 { display: none; } .pa-settings aside button { width: auto; white-space: nowrap; margin: 0; } .pa-settings .two, .pa-switches { grid-template-columns: 1fr; } .pa-settings .who { flex-wrap: wrap; } .pa-userbtn b, .pa-userbtn > .pa-icon { display: none; } .pa-app.s-floating .pa-side { margin: 0; border-radius: 0; } .pa-top { gap: 6px; padding: 6px 8px; } .pa-top .hide-s { display: none; }
 }
+.pa-plain .qty { width: 96px; } .pa-plain .qty .pa-input { text-align: right; }
+.pa-picktools { display: flex; gap: 8px; } .pa-picktools select { flex: 0 0 230px; }
+.pa-plain th .sort { display: block; width: 100%; border: 0; background: none; padding: 0 0 5px; color: inherit; font-weight: 600; text-align: inherit; white-space: nowrap; } .pa-plain th .sort:hover { color: var(--link); } .pa-plain th .pa-input { height: 28px; font-weight: 400; } .pa-plain th.r .pa-input { text-align: right; }
+.pa-plain th { vertical-align: top; } .pa-plain th.tick { width: 26px; } .pa-plain th.item_name { width: 26%; } .pa-plain th.uom { width: 84px; } .pa-plain th.actual_qty { width: 112px; }
+.pa-picktools + .pa-plain thead th { position: sticky; top: -14px; z-index: 2; background: var(--card); }
+@media (max-width: 700px) { .pa-picktools { flex-wrap: wrap; } .pa-picktools select { flex: 1; } }
+.pa-between { display: inline-flex; align-items: center; gap: 12px; }
+.pa-app .pa-datehead { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; color: inherit; padding: 11px 12px; border: 1px solid var(--line); } .pa-datehead b { flex: 1; font-weight: 600; } .pa-datehead .caret { transition: transform .15s; transform: rotate(180deg); } .pa-datehead .caret.shut { transform: none; }
+.pa-menu button.bad { color: var(--bad-ink); border-top: 1px solid var(--line); }
+.pa-newfrom { display: grid; gap: 10px; } .pa-newfrom button { display: flex; align-items: center; gap: 14px; text-align: left; padding: 13px 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); } .pa-newfrom button:hover, .pa-newfrom button:focus { border-color: var(--blue); background: var(--hover); } .pa-newfrom .pa-icon { color: var(--link); width: 20px; height: 20px; } .pa-newfrom b, .pa-newfrom small { display: block; } .pa-newfrom b { font-weight: 600; } .pa-newfrom small { color: var(--soft); }
+@media (max-width: 700px) {
+	.pa-app .pa-listbox { padding: 0; } .pa-list.phone th.act, .pa-list.phone td.act { padding-left: 0; padding-right: 0; } .pa-between { width: 100%; gap: 8px; } .pa-dates .pa-between .pa-date { flex: 1 1 0; } .pa-dates .pa-between .pa-input { width: 100%; }
+}
+.pa-grid th.movable { cursor: grab; } .pa-app th.lifted { opacity: .45; } .pa-app th.before { box-shadow: inset 3px 0 var(--blue); } .pa-app th.after { box-shadow: inset -3px 0 var(--blue); }
+.pa-collist { list-style: none; margin: 8px 0 0; padding: 0; } .pa-collist li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); } .pa-collist label { flex: 1; display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; } .pa-collist .up { transform: rotate(180deg); } .pa-collist .pa-iconbtn { width: 28px; height: 28px; }
+.pa-collist .head { color: var(--soft); font-size: 12px; } .pa-collist .head b:first-child { flex: 1; font-weight: 600; } .pa-collist .head b { font-weight: 600; } .pa-collist .sticky { width: 62px; text-align: center; } .pa-collist .arrows { width: 62px; text-align: center; }
+/* sticky columns: above the cells that scroll, below the number and action columns */
+.pa-grid td.pin, .pa-list td.pin { position: sticky; z-index: 1; } .pa-grid tr.entry td.pin { z-index: 2; } .pa-grid th.pin { z-index: 5; } .pa-grid tfoot td.pin, .pa-list th.pin { z-index: 4; } .pa-grid th.sr, .pa-grid th.act { z-index: 6; } .pa-grid td.pin, .pa-list td.pin, .pa-list th.pin { border-right: 1px solid var(--line2); }

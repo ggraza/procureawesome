@@ -36,6 +36,25 @@ frappe.ui.form.on("Procurement Profile", {
 	},
 });
 
+// Look tab: the columns of the items table and the lists
+const load_columns = (table, field) => async (frm) => {
+	const fill = async () => {
+		const r = await frappe.call("procureawesome.grid.all_columns", { table });
+		frm.clear_table(field);
+		r.message.forEach((row) => frm.add_child(field, row));
+		frm.refresh_field(field);
+		frm.dirty();
+	};
+	if ((frm.doc[field] || []).length) frappe.confirm(__("Replace the columns below by the standard ones?"), fill);
+	else fill();
+};
+frappe.ui.form.on("Procurement Profile", {
+	load_columns: load_columns("items", "grid_columns"),
+	load_po_columns: load_columns("Purchase Order", "po_list_columns"),
+	load_pr_columns: load_columns("Purchase Receipt", "pr_list_columns"),
+	load_pi_columns: load_columns("Purchase Invoice", "pi_list_columns"),
+});
+
 // Help tab
 frappe.ui.form.on("Procurement Profile", {
 	onload_post_render(frm) {
