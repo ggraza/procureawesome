@@ -59,6 +59,7 @@
   "tax_percent_decimals",
   "print_section",
   "letter_head",
+  "allow_share_png",
   "cb5",
   "po_print_format",
   "pr_print_format",
@@ -426,6 +427,13 @@
    "options": "Letter Head"
   },
   {
+   "fieldname": "allow_share_png",
+   "fieldtype": "Check",
+   "label": "Allow Share as PNG",
+   "default": "1",
+   "description": "Shows the button Share as PNG on the print preview, to send the document as a picture with WhatsApp, email or another app."
+  },
+  {
    "fieldname": "cb5",
    "fieldtype": "Column Break"
   },
@@ -587,7 +595,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 00:00:00.000000",
+ "modified": "2026-12-30 00:40:00.000000",
  "modified_by": "Administrator",
  "module": "ProcureAwesome",
  "name": "Procurement Profile",

@@ -198,6 +198,8 @@ paper. The one that opens first is chosen on the Procurement Profile; blank = De
   totals and signatures; the keys are in `procureawesome/printing.py`.
 - Company phone, fax, email and Tax ID come from Company, the address from its billing or default address. Vendor details come from the
   document, or from Supplier. The ERPNext letter head is not printed on these formats.
+- **Share as PNG** makes a picture of the preview (chosen format, without hidden columns) and opens the share menu of the device. Browsers allow
+  that only over **https**; elsewhere the picture can be copied or downloaded. *Allow Share as PNG* on the profile switches the button off.
 - Decimals follow the Procurement Profile. Hide Sale Rate and Profit hides those columns here too.
 - Order Disc, Other Taxes and Rounding lines appear only when there is something to show, so the lines always add up.
 - An invoice that updates stock is titled GOODS RECEIVED NOTE, one that does not PURCHASE INVOICE.

@@ -1,7 +1,7 @@
 {%- set p = procure_print(doc, layout) -%}
-<style>
+<style id="pp-style">
 .pp, .pp table { font-family: Verdana, "DejaVu Sans", Geneva, sans-serif; font-size: {{ "5.6pt" if p.small else "7pt" if p.landscape else "8pt" }}; color: #000; line-height: 1.35; }
-.pp { font-size: 8pt; }
+.pp { font-size: 8pt; min-width: min-content; } /* a wide items table takes the header and boxes along */
 .pp table { width: 100%; border-collapse: collapse; margin: 0; }
 .pp table td, .pp table th { padding: {{ '2px 1.5px' if p.small else '2px 3px' }} !important; vertical-align: middle !important; border: 0 !important; color: #000; background: none; }
 .pp .pp-head td { vertical-align: top !important; }
@@ -30,10 +30,19 @@
 .pp-bar { display: none; }
 @media screen {
 	.pp-on .pp-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: center; background: #fdf1da; padding: 9px; margin-bottom: 14px; font: 12px Verdana, "DejaVu Sans", sans-serif; }
-	.pp-bar label { margin: 0; font-weight: normal; cursor: pointer; color: #000; } .pp-bar input { margin: 0 4px 0 0; vertical-align: middle; }
+	.pp-bar label { margin: 0; font-weight: normal; cursor: pointer; color: #000; } .pp-bar input[type="radio"] { margin: 0 4px 0 0; vertical-align: middle; }
 	.pp-bar button { border: 1px solid #1f2a44; background: #1f2a44; color: #fff; border-radius: 3px; padding: 4px 14px; } .pp-bar button.plain { background: #fff; color: #1f2a44; }
+	/* drawn here: the check boxes of Frappe are invisible on the print page */
+	.pp-bar .cols label { position: relative; display: inline-flex; align-items: center; gap: 6px; } .pp-bar .cols input { position: absolute; left: 0; top: 0; width: 15px !important; height: 15px !important; margin: 0 !important; opacity: 0; cursor: pointer; }
+	.pp-bar .cols i { width: 15px; height: 15px; flex: none; border: 1.5px solid #1f2a44; border-radius: 3px; background: #fff; display: inline-flex; align-items: center; justify-content: center; } .pp-bar .cols i::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); visibility: hidden; }
+	.pp-bar .cols input:checked + i { background: #1f2a44; } .pp-bar .cols input:checked + i::after { visibility: visible; } .pp-bar .cols input:focus-visible + i { outline: 2px solid #4a63d8; outline-offset: 2px; } .pp-bar .cols input:not(:checked) ~ span { color: #777; text-decoration: line-through; }
+	.pp-bar button:disabled { opacity: .6; } .pp-share { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; } .pp-share[hidden] { display: none; }
 	.pp-bar .cols { display: none; flex-basis: 100%; flex-wrap: wrap; gap: 4px 14px; justify-content: center; } .pp-bar .cols.open { display: flex; }
 	.print-format { margin-left: auto !important; margin-right: auto !important; {% if p.landscape %}max-width: 297mm !important; width: 297mm;{% endif %} }
+}
+@media screen and (max-width: 1000px) {
+	/* the page keeps its paper size and scrolls; the bar stays on the screen */
+	.pp-on .pp-bar { position: sticky; left: 0.2in; width: calc(100vw - 0.4in); box-sizing: border-box; font-size: 13px; } .pp-bar button { padding: 8px 14px; }
 }
 @media print { .pp-bar { display: none !important; } .print-format-gutter, .print-format { padding: 0 1px 0 0 !important; margin: 0 !important; max-width: none !important; } }
 </style>
@@ -42,7 +51,9 @@
 		{% for f in p.formats %}<label><input type="radio" name="pp-format" value="{{ f.name | e }}">{{ _(f.label) }}</label>{% endfor %}
 		<button type="button" class="plain" data-cols><span data-count>0</span> {{ _("fields hidden") }} &#8942;</button>
 		<button type="button" data-print>{{ _("Print") }}</button>
-		<div class="cols">{% for c in p.columns %}<label><input type="checkbox" value="{{ c.key }}" checked>{{ c.label | e }}</label>{% endfor %}</div>
+		{% if p.share %}<button type="button" class="plain" data-share>{{ _("Share as PNG") }}</button>{% endif %}
+		<div class="cols">{% for c in p.columns %}<label><input type="checkbox" value="{{ c.key }}" checked><i></i><span>{{ c.label | e }}</span></label>{% endfor %}</div>
+		{% if p.share %}<div class="pp-share" hidden><span data-note></span><button type="button" data-send hidden>{{ _("Share now") }}</button><button type="button" class="plain" data-copy hidden>{{ _("Copy picture") }}</button><button type="button" class="plain" data-save>{{ _("Download PNG") }}</button></div>{% endif %}
 	</div>
 
 	<table class="pp-head"><tr>
@@ -118,5 +129,100 @@
 	});
 	root.querySelector("[data-cols]").addEventListener("click", function () { root.querySelector(".cols").classList.toggle("open"); });
 	root.querySelector("[data-print]").addEventListener("click", function () { window.print(); });
+
+	// ---------------------------------------------------------------- picture of the document
+	var share = root.querySelector("[data-share]");
+	if (!share) return;
+	var WIDTH = {{ 1080 if p.landscape else 780 }}, FILE = {{ (doc.name | string | replace("/", "-")) | tojson }} + ".png";
+	var panel = root.querySelector(".pp-share"), note = panel.querySelector("[data-note]"), send = panel.querySelector("[data-send]"),
+		copy = panel.querySelector("[data-copy]"), save = panel.querySelector("[data-save]"), file = null;
+	var CSS = "*{box-sizing:border-box}body{margin:0;background:#fff}.sheet{padding:22px;background:#fff;min-width:min-content;-webkit-text-size-adjust:100%;text-size-adjust:100%}h1,h2{margin:0}" + document.getElementById("pp-style").textContent;
+
+	// what is on paper: without the bar, with the hidden columns left out. Drawn at a fixed width, so a phone gives the same picture
+	function sheet(zoom) {
+		var copy = root.cloneNode(true);
+		copy.removeAttribute("id");
+		copy.classList.remove("pp-on");
+		copy.querySelector(".pp-bar").remove();
+		var out = document.createElement("div");
+		out.className = "sheet";
+		out.style.zoom = zoom;
+		out.appendChild(document.createElement("style")).textContent = CSS + style.textContent;
+		out.appendChild(copy);
+		return out;
+	}
+	function size(zoom, width) {
+		var frame = document.body.appendChild(document.createElement("iframe"));
+		frame.style.cssText = "position:absolute;left:-9999px;top:0;border:0;max-width:none;height:10px;width:" + width + "px";
+		var page = frame.contentDocument;
+		page.open(); page.write("<!doctype html><body></body>"); page.close();
+		page.body.appendChild(page.importNode(sheet(zoom), true));
+		// wider than asked for when the items do not fit
+		var fits = Math.max(width, page.documentElement.scrollWidth, page.body.scrollWidth);
+		if (fits > width) frame.style.width = (fits += 2) + "px";
+		var out = { width: fits, height: Math.max(page.documentElement.scrollHeight, page.body.scrollHeight) + 2 };
+		frame.remove();
+		return out;
+	}
+	function picture() {
+		// The letters are laid out at their final size. Enlarging a finished picture loses strokes of small digits, on phones above all.
+		// 3 times paper size, within what phones can handle
+		var plain = size(1, WIDTH), zoom = Math.min(3, Math.sqrt(16000000 / (plain.width * plain.height)), 16000 / plain.height);
+		zoom = Math.floor(zoom * 100) / 100;
+		var s = size(zoom, Math.ceil(plain.width * zoom)), xml = new XMLSerializer().serializeToString(sheet(zoom));
+		var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + s.width + '" height="' + s.height + '"><foreignObject width="100%" height="100%">' + xml + "</foreignObject></svg>";
+		var image = new Image();
+		image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+		return image.decode().then(function () {
+			// Safari needs a moment for the QR code inside the picture
+			return new Promise(function (ok) { setTimeout(ok, 60); });
+		}).then(function () {
+			var canvas = document.createElement("canvas");
+			canvas.width = s.width; canvas.height = s.height;
+			var pen = canvas.getContext("2d");
+			pen.fillStyle = "#fff"; pen.fillRect(0, 0, s.width, s.height);
+			pen.drawImage(image, 0, 0);
+			return new Promise(function (ok, bad) {
+				canvas.toBlob(function (blob) { blob ? ok(new File([blob], FILE, { type: "image/png" })) : bad(new Error("no picture")); }, "image/png");
+			});
+		});
+	}
+	function can_share() { try { return !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; } }
+	function open_share() {
+		return navigator.share({ files: [file], title: FILE.replace(/\.png$/, "") }).then(function () { panel.hidden = true; });
+	}
+	function offer(text) {
+		note.textContent = text;
+		send.hidden = !can_share();
+		copy.hidden = !(navigator.clipboard && window.ClipboardItem);
+		panel.hidden = false;
+	}
+	share.addEventListener("click", function () {
+		share.disabled = true; panel.hidden = true;
+		picture().then(function (made) {
+			file = made;
+			if (!can_share()) return offer(window.isSecureContext
+				? {{ _("This browser cannot open the share menu. Copy the picture and paste it into your app, or download it.") | tojson }}
+				: {{ _("Browsers open the share menu only on https sites. Download the picture and attach it in your app.") | tojson }});
+			return open_share().catch(function (e) {
+				// closed by the user, or the picture took so long that the browser wants another click
+				if (e.name !== "AbortError") offer({{ _("The picture is ready.") | tojson }});
+			});
+		}).catch(function (e) {
+			console.error(e);
+			window.alert({{ _("The picture could not be made in this browser. Use Print and save as PDF instead.") | tojson }});
+		}).then(function () { share.disabled = false; });
+	});
+	send.addEventListener("click", function () { open_share().catch(function () {}); });
+	copy.addEventListener("click", function () {
+		navigator.clipboard.write([new ClipboardItem({ "image/png": file })]).then(function () {
+			note.textContent = {{ _("Copied. Paste it into your app with Ctrl+V.") | tojson }};
+		}, function () { note.textContent = {{ _("Copying is blocked by this browser. Download it instead.") | tojson }}; });
+	});
+	save.addEventListener("click", function () {
+		var link = document.createElement("a"), url = URL.createObjectURL(file);
+		link.href = url; link.download = FILE; link.click();
+		setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+	});
 })();
 </script>

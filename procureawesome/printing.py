@@ -119,6 +119,7 @@ def procure_print(doc, layout):
 		printed_on=f"{format_date(getdate(), 'dd-MM-yyyy')} {now_datetime().strftime('%H:%M:%S')}",
 		formats=_formats(doc.doctype),
 		landscape=cint(layout.landscape),
+		share=_may_share(access),
 		small=len(columns) > 18,
 	)
 
@@ -150,6 +151,14 @@ def _hides_profit(access):
 		return False
 	names = user_profiles()
 	return bool(names and frappe.db.exists("Procurement Profile", {"name": ["in", names], "hide_profit": 1}))
+
+
+def _may_share(access):
+	"""The profile of the document decides; without one, the profile of the person who prints."""
+	if not access:
+		names = user_profiles()
+		return bool(names and frappe.db.get_value("Procurement Profile", names[0], "allow_share_png"))
+	return bool(access.doc.allow_share_png)
 
 
 def _formats(doctype):

@@ -404,6 +404,14 @@ class TestFlow(IntegrationTestCase):
 		self.assertFalse(self.printed(po)["Default"].select("[data-c=selling_rate], [data-c=gross_profit_amount]"))
 		self.assertFalse(self.printed(plain.as_dict())["Default"].select("[data-c=gross_profit_amount]"))
 
+	def test_share_as_png_follows_the_profile(self):
+		po = self.order()["doc"]
+		self.assertTrue(all(page.select("[data-share]") for page in self.printed(po).values()))
+		self.as_admin(allow_share_png=0)
+		page = self.printed(po)["Default"]
+		self.assertFalse(page.select("[data-share], .pp-share"))
+		self.assertEqual(len(page.select(".cols input")), len(page.select(".pp-items th")))
+
 	def test_custom_field_fixture(self):
 		import json as js
 
