@@ -44,9 +44,9 @@ def on_submit(doc, method=None):
 		)
 	if kept:
 		frappe.msgprint(
-			_("These prices were changed after this purchase was entered, so the newer price was kept:")
+			_("The price list was left as it is, because it has a newer price or the rate here looks wrong:")
 			+ "<br>" + "<br>".join(kept),
-			title=_("Newer Price Kept"),
+			title=_("Price List Not Changed"),
 			indicator="orange",
 		)  # fmt: skip
 
@@ -72,6 +72,13 @@ def _update(doc, row, item_code, uom, price_list, rate_field, rate):
 	if uom != stock_uom and not any(p.uom == uom for p in general) and any(p.uom == stock_uom for p in general):
 		# bought by the carton, priced by the piece: the piece price is the one the shop sells with
 		rate, uom = rate / (flt(row.conversion_factor) or 1), stock_uom
+
+	if flt(row.conversion_factor) > 1 and flt(row.get(rate_field)) < flt(row.rate) / 2:
+		# a carton for less than half its cost: this is the price of one piece, entered on a carton row
+		return False, _("{0} &rarr; {1}: {2} per {3} is far below the cost {4}. Check the rate; the price list was not changed.").format(
+			escape_html(item_code), escape_html(price_list), frappe.format(row.get(rate_field), "Float"),
+			escape_html(row.uom), frappe.format(row.rate, "Float"),
+		)  # fmt: skip
 
 	digits = frappe.get_precision("Item Price", "price_list_rate") or 2
 	rate = flt(rate, digits)

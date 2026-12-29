@@ -61,7 +61,7 @@ export const GRID_COLUMNS = [
 	{ f: "qty", label: "Qty", w: 70, type: "num", k: "qty", edit: true, sum: true },
 	{ f: "unit_price", label: "Unit Price", w: 90, type: "num", k: "rate", edit: true, price: true },
 	{ f: "selling_rate", label: "Sale Rate", w: 80, type: "num", k: "rate", profit: true },
-	{ f: "_stock", label: "Sys Qty", w: 70, type: "stock", k: "qty", sum: true },
+	{ f: "_stock", label: "Sys Qty", w: 95, type: "stock", k: "qty", sum: true },
 	{ f: "maximum_retail_price", label: "M.R.P", w: 80, type: "num", k: "rate", edit: true, price: true },
 	{ f: "amount_up", label: "Amount", w: 95, type: "num", k: "value", sum: true },
 	{ f: "discount_percentage_up", label: "Disc %", w: 70, type: "num", k: "discount_percent", edit: true, price: true },

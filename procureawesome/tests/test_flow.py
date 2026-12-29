@@ -440,7 +440,7 @@ class TestFlow(IntegrationTestCase):
 		frappe.clear_messages()
 		self.next(PI, pr)
 		self.assertEqual(self.price()[0][0], 135)  # a later invoice of the 130 receipt does not undo it
-		self.assertIn("Newer Price Kept", [m.get("title") for m in frappe.get_message_log()])
+		self.assertIn("Price List Not Changed", [m.get("title") for m in frappe.get_message_log()])
 		self.assertEqual(items.get_item(self.profile, CO, "PATEST1")["selling_rate"], 135)
 
 	def test_prices_from_update_stock_invoice_and_carton(self):
@@ -450,6 +450,37 @@ class TestFlow(IntegrationTestCase):
 		self.next(PI, self.order(rows=((1, 1, carton), (2, 1, carton)))["doc"])
 		self.assertEqual((self.price()[0][0], self.price(price_list="PA MRP")[0][0]), (125, 140))
 		self.assertEqual(self.price("PA Item 2", uom="Carton")[0][0], 1500)  # no price existed: the UOM of the row
+
+	def test_sale_rate_follows_the_uom(self):
+		"""The old client script stored the piece price on carton rows."""
+		frappe.db.delete("Item Price", {"item_code": "PA Item 1", "price_list": ["in", ["PA Sale", "PA MRP"]]})
+		frappe.set_user("Administrator")
+		for pl, rate in (("PA Sale", 110), ("PA MRP", 120)):
+			frappe.get_doc({"doctype": "Item Price", "item_code": "PA Item 1", "price_list": pl, "price_list_rate": rate, "uom": "Nos"}).insert()
+		self.old_price()
+		carton = {"uom": "Carton", "conversion_factor": 12, "unit_price": 1060}
+		self.as_admin(use_last_purchase=1, use_last_purchase_prices=1)
+		po = self.order(rows=((1, 5, carton),))["doc"]
+		old = {"selling_rate": 110, "maximum_retail_price": 120}
+		frappe.db.set_value(f"{PO} Item", po["items"][0]["name"], old)
+		frappe.db.set_value(PO, po["name"], "procurement_profile", None)
+
+		got = items.get_item(self.profile, CO, item_code="PA Item 1", uom="Carton")
+		self.assertEqual((got["unit_price"], got["selling_rate"], got["maximum_retail_price"]), (1060, 1320, 1440))
+		self.assertEqual(items.get_item(self.profile, CO, item_code="PA Item 1", uom="Nos")["selling_rate"], 110)
+
+		draft = self.next(PR, po, submit=0)["doc"]  # made from the old order
+		self.assertEqual(draft["items"][0]["selling_rate"], 1320)
+		frappe.db.set_value(f"{PR} Item", draft["items"][0]["name"], old)
+		row = api.get_doc(self.profile, PR, draft["name"])["doc"]["items"][0]  # an old draft
+		self.assertEqual((row["selling_rate"], row["gross_profit_amount"]), (1320, flt(1320 - row["rate"], 2)))
+
+		# the old M.R.P must not reach the price list as 120 / 12
+		self.as_admin(update_item_prices=1)
+		opened = api.get_doc(self.profile, PR, draft["name"])["doc"]
+		self.assertEqual(opened["items"][0]["selling_rate"], 1320)
+		api.save_doc(self.profile, frappe.as_json(opened), 1)
+		self.assertEqual((self.price()[0][0], self.price(price_list="PA MRP")[0][0]), (110, 120))
 
 	def test_locked_user_cannot_set_sale_prices(self):
 		self.old_price()

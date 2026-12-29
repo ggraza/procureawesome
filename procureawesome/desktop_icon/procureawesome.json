@@ -1,6 +1,6 @@
 {
  "app": "procureawesome",
- "creation": "2026-12-28 10:00:00.000000",
+ "creation": "2026-12-28 10:00:00",
  "docstatus": 0,
  "doctype": "Desktop Icon",
  "hidden": 0,
@@ -10,7 +10,7 @@
  "link": "/desk/procure-awesome",
  "link_type": "External",
  "logo_url": "/assets/procureawesome/images/procureawesome.svg",
- "modified": "2026-12-28 10:00:00.000000",
+ "modified": "2026-12-29 15:58:05.227136",
  "modified_by": "Administrator",
  "name": "ProcureAwesome",
  "owner": "Administrator",

@@ -13,7 +13,7 @@ from frappe.utils import cint, flt, getdate, nowdate, nowtime
 from pypika.terms import Case
 
 from procureawesome import discount, pricing, row_taxes
-from procureawesome.items import pricing_for, stock_map
+from procureawesome.items import pricing_for, refresh_sale_rates, stock_map
 from procureawesome.profile import Access, user_profiles
 
 PO, PR, PI = "Purchase Order", "Purchase Receipt", "Purchase Invoice"
@@ -287,6 +287,12 @@ def _links(doc):
 
 
 def _pack(access, doc):
+	if not doc.docstatus and not doc.get("is_return"):
+		refresh_sale_rates(access, doc)
+		for row in doc.items:
+			gp = flt(row.selling_rate) - flt(row.rate) if flt(row.selling_rate) else 0
+			row.gross_profit_amount = flt(gp, 2)
+			row.gross_profit_percentage = flt(gp / flt(row.rate) * 100, 2) if flt(row.rate) else 0
 	modes = []
 	for row in doc.items:
 		pricing.adopt_plain_row(row)
@@ -498,6 +504,7 @@ def _prepare(access, data):
 		_restore_sale_rate(access, doc, before)
 	if not access.allow_price_change:
 		_lock_prices(access, doc, before)
+	refresh_sale_rates(access, doc)
 
 	if not _keeps_decimals(doc):
 		rate = access.decimals.rate

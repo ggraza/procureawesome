@@ -43,6 +43,7 @@ def last_purchases(item_code, companies, supplier=None, limit=1):
 				parent.supplier_name,
 				parent.conversion_rate,
 				parent.creation.as_("parent_creation"),
+				parent.procurement_profile,
 			)
 			.where((child.item_code == item_code) & (child.docstatus == 1) & (child.qty > 0))
 			.where(parent.company.isin(companies))
@@ -83,6 +84,30 @@ def price_list_rate(price_list, item, uom, factor, date, supplier=None):
 	return best[1] if best else 0
 
 
+def refresh_sale_rates(access, doc):
+	"""Sale Rate of the rows of a draft, for the UOM of the row.
+
+	The old client script stored the list price of one piece on carton rows. Unless purchases set the
+	sale prices, Sale Rate is just the list price, so it is read again. If they do, a typed rate stays
+	and only a rate that is exactly the unconverted piece price is corrected.
+	"""
+	for row in doc.items:
+		if not row.item_code:
+			continue
+		factor = flt(row.conversion_factor) or 1
+		listed = price_list_rate(
+			access.sale_price_list, frappe.get_cached_doc("Item", row.item_code), row.uom, factor,
+			getdate(doc.get(SOURCES[doc.doctype]) or nowdate()),
+		) / (flt(doc.conversion_rate) or 1)  # fmt: skip
+		if access.decimals.rate is not None:
+			listed = flt(listed, access.decimals.rate)
+		if not listed:
+			continue
+		unconverted = factor != 1 and abs(flt(row.selling_rate) * factor - listed) < 0.01 * factor
+		if not access.update_item_prices or unconverted:
+			row.selling_rate = listed
+
+
 def pricing_for(access, item, uom, factor, supplier, company, date, conversion_rate=1):
 	"""Prices of one row, in the document currency and the given UOM."""
 	date, conversion_rate = getdate(date or nowdate()), flt(conversion_rate) or 1
@@ -120,6 +145,9 @@ def pricing_for(access, item, uom, factor, supplier, company, date, conversion_r
 			for field, value in prices.items():
 				# when purchases write the price lists, the list is the newest price; an old purchase must not undo it
 				last_wins = access.use_last_purchase_prices and not (access.update_item_prices and field != "unit_price")
+				# Sale Rate is a list price. Documents made outside this screen may hold the price of one piece on a carton row
+				if field == "selling_rate" or (field == "maximum_retail_price" and not last.procurement_profile):
+					last_wins = False
 				if value and (last_wins or not out[field]):
 					out[field] = value
 	if supplier:
