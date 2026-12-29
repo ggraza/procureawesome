@@ -10,6 +10,22 @@ class ProcurementProfile(Document):
 		self.validate_users()
 		self.validate_accounts()
 
+	def on_update(self):
+		self.add_gst_per_piece_field()
+
+	def add_gst_per_piece_field(self):
+		"""Without the field the switch would be lost on every save, so do not wait for a migrate."""
+		from procureawesome.setup.install import make_custom_fields, missing_gst_per_piece
+
+		if not self.allow_gst_per_piece or not missing_gst_per_piece():
+			return
+		make_custom_fields()
+		missing = missing_gst_per_piece()
+		if missing:
+			frappe.throw(
+				_("The field GST per Piece could not be added to {0}. The reason is in the Error Log.").format(", ".join(missing))
+			)
+
 	def validate_companies(self):
 		if not self.companies:
 			self.append("companies", {"company": self.company})

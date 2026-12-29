@@ -23,7 +23,8 @@ const head = (no, date_label, date_field) => [
 	{ f: "name", label: no, w: 170 },
 	{ f: date_field, label: date_label, w: 125, type: "date" },
 	{ f: "supplier_name", label: "Vendor Name", w: 230 },
-	{ f: "grand_total", label: "Net Amount", w: 125, type: "money" },
+	{ f: "grand_total", label: "Net Total", w: 125, type: "money" },
+	{ f: "rounded_total", label: "Rounded Total", w: 130, type: "money" },
 	{ f: "status", label: "Status", w: 150, type: "status" },
 ];
 export const LIST_COLUMNS = {

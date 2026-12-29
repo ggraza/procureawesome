@@ -39,7 +39,7 @@
 						<td v-for="c in columns" :key="c.f" :class="{ r: c.type === 'money' }">
 							<a v-if="c.f === 'name'" href="#" @click.prevent="$emit('open', doctype, r.name)">{{ r.name }}</a>
 							<span v-else-if="c.type === 'status'" class="pa-chip" :class="STATUS_COLOR[r.status] || 'grey'">{{ __(r.status) }}</span>
-							<template v-else-if="c.type === 'money'">{{ fmt(r.rounded_total || r.grand_total) }}</template>
+							<template v-else-if="c.type === 'money'">{{ fmt(r[c.f] || r.grand_total) }}</template>
 							<template v-else-if="c.type === 'date'">{{ date(r[c.f]) }}</template>
 							<template v-else-if="c.type === 'datetime'">{{ date(r[c.f]) }}<br /><small>{{ time(r[c.f]) }}</small></template>
 							<template v-else-if="c.type === 'yesno'">{{ r[c.f] ? __("Yes") : __("No") }}</template>
@@ -67,7 +67,7 @@
 			<select v-model.number="size" class="pa-input" :aria-label="__('Rows per page')" @change="remember('page_size', size), load(0)"><option v-for="s in [20, 50, 100, 500]" :key="s">{{ s }}</option></select>
 			<span>{{ __("Showing {0} - {1} of {2}", [count ? start + 1 : 0, Math.min(start + size, count), count]) }}</span>
 		</div>
-		<div class="pa-totalbar">{{ __("Total Amount") }}: {{ fmt(total) }}</div>
+		<div class="pa-totalbar">{{ __("Net Total") }}: {{ fmt(total) }}<span>{{ __("Rounded Total") }}: {{ fmt(rounded) }}</span></div>
 
 		<div v-if="menu" class="pa-menu" :style="menu.style">
 			<button @click="$emit('open', doctype, menu.row.name)">{{ __("Open") }}</button>
@@ -105,6 +105,7 @@ const size = ref(remember("page_size") || 50);
 const rows = shallowRef([]);
 const count = ref(0);
 const total = ref(0);
+const rounded = ref(0);
 const busy = ref(false);
 const loaded = ref(false);
 const menu = ref(null);
@@ -140,6 +141,7 @@ async function load(at) {
 		rows.value = r.rows;
 		count.value = r.count;
 		total.value = r.total;
+		rounded.value = r.rounded;
 		loaded.value = true;
 	} finally {
 		if (mine === seq) busy.value = false;
@@ -153,7 +155,7 @@ function reset() {
 	Object.keys(filters).forEach((k) => delete filters[k]);
 	load(0);
 }
-const sortable = (f) => ["name", "supplier_name", "grand_total", "status", "company", "owner", "creation", "schedule_date", DATE_FIELD[props.doctype]].includes(f);
+const sortable = (f) => ["name", "supplier_name", "grand_total", "rounded_total", "status", "company", "owner", "creation", "schedule_date", DATE_FIELD[props.doctype]].includes(f);
 function sort(f) {
 	sort_order.value = sort_by.value === f && sort_order.value === "desc" ? "asc" : "desc";
 	sort_by.value = f;

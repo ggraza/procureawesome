@@ -4,12 +4,14 @@ import json
 import random
 import subprocess
 from pathlib import Path
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, nowdate
 
 from procureawesome import api, items, pricing
+from procureawesome.setup import install
 
 PO, PR, PI = "Purchase Order", "Purchase Receipt", "Purchase Invoice"
 CO = "PA Test Store"
@@ -631,6 +633,83 @@ class TestFlow(IntegrationTestCase):
 		self.assertTrue(items.price_history(self.profile, "PA Item 2"))
 
 	# ------------------------------------------------------------------ calculation
+	def test_gst_per_piece_matches_a_supplier_bill(self):
+		# boxes, pieces per box, price and M.R.P of a piece, GST and advance tax as printed on the bill
+		bill = (
+			(1, 30, 68.75, 100, 457.5, 12.6), (5, 32, 28.3, 40, 976, 27.52), (5, 32, 28.3, 40, 976, 27.52),
+			(15, 54, 7.56, 10, 1239.3, 36.8145), (5, 36, 34.37, 50, 1373.4, 37.8), (10, 42, 13.76, 20, 1281, 35.301),
+			(10, 42, 28.3, 40, 2562, 72.24), (1, 30, 34.37, 50, 228.9, 6.3), (10, 42, 21.22, 30, 1923.6, 54.18),
+			(10, 42, 21.22, 30, 1923.6, 54.18), (2, 24, 41.25, 60, 439.2, 12.096), (2, 24, 41.25, 60, 439.2, 12.096),
+			(5, 36, 34.37, 50, 1373.4, 37.8),
+		)  # fmt: skip
+		prec = frappe._dict(unit_price=2, rate=2, amount=2, value=2, tax_amount=2)
+		total = {0: 0, 1: 0}
+		for qty, factor, price, mrp, gst, adv in bill:
+			for per_piece in (0, 1):
+				row = {"qty": qty, "conversion_factor": factor, "unit_price": price * factor, "maximum_retail_price": mrp * factor,
+					"tax_on": "MRP", "gst_": 18, "advance_tax": 0.5, "discount_on": "GA", "gst_per_piece": per_piece}  # fmt: skip
+				got = pricing.compute(row, {}, prec)
+				total[per_piece] += got["amount"]
+			self.assertAlmostEqual(got["gst_amount"], gst)
+			self.assertAlmostEqual(got["advance_tax_amount"], adv, delta=0.0051)
+		self.assertEqual((round(total[0]), round(total[1])), (85710, 85716))
+
+	def test_gst_per_piece_on_documents(self):
+		row = {"uom": "Carton", "conversion_factor": 12, "unit_price": 90, "discount_percentage_up": 0, "maximum_retail_price": 120,
+			"tax_on": "MRP", "advance_tax": 0.5, "gst_per_piece": 1}  # fmt: skip
+		self.assertEqual(self.order(rows=((1, 5, row),))["doc"]["items"][0]["gst_amount"], 91.53)  # the profile does not allow it
+		self.as_admin(allow_gst_per_piece=1, bypass_purchase_receipt=1)
+		po = self.order(rows=((1, 5, row),))["doc"]
+		self.assertEqual(po["items"][0]["gst_amount"], 91.8)  # 1.53 x 60
+		self.assertEqual(api.supplier_defaults(self.profile, "PA Vendor")["gst_per_piece"], 1)
+		self.assertEqual(api.supplier_defaults(self.profile, "PA Vendor 2")["gst_per_piece"], 0)
+		self.as_admin(allow_gst_per_piece=0, allow_price_change=0)  # a document made from it is still billed that way
+		pi = self.next(PI, po, submit=0)["doc"]
+		self.assertEqual((pi["items"][0]["gst_per_piece"], pi["items"][0]["gst_amount"]), (1, 91.8))
+
+	def test_gst_per_piece_stays_on(self):
+		row = {"uom": "Carton", "conversion_factor": 12, "unit_price": 90, "maximum_retail_price": 120, "tax_on": "MRP", "gst_per_piece": 1}
+		self.as_admin(allow_gst_per_piece=1)
+		po = self.order(rows=((1, 5, row), (2, 3, row)), submit=0)["doc"]
+		for _i in range(2):
+			po = api.save_doc(self.profile, frappe.as_json(po))["doc"]
+			self.assertEqual([r["gst_per_piece"] for r in po["items"]], [1, 1])
+		for r in po["items"]:
+			r["gst_per_piece"] = 0
+		po = api.save_doc(self.profile, frappe.as_json(po))["doc"]
+		self.assertEqual([r["gst_per_piece"] for r in po["items"]], [0, 0])  # switched off by the user: stays off
+
+		# saved while the field was missing: the amounts are per piece, the switch is not
+		on = self.order(rows=((1, 5, row),), submit=0)["doc"]
+		frappe.db.set_value(f"{PO} Item", on["items"][0]["name"], "gst_per_piece", 0)
+		opened = api.get_doc(self.profile, PO, on["name"])["doc"]["items"][0]
+		self.assertEqual((opened["gst_per_piece"], opened["gst_"], opened["gst_amount"]), (1, 18, on["items"][0]["gst_amount"]))
+
+		# the field is missing (mocked: adding a field commits the test data)
+		with patch.object(install, "missing_gst_per_piece", return_value=[f"{PO} Item"]):
+			self.assertRaises(frappe.ValidationError, self.order, rows=((1, 5, row),))  # never lost silently
+		with patch.object(install, "missing_gst_per_piece", side_effect=[[f"{PO} Item"], []]), patch.object(install, "make_custom_fields") as add:
+			self.as_admin(allow_gst_per_piece=1)  # saving the profile adds it
+			add.assert_called_once()
+
+	def test_tax_percent_overwritten_by_another_app(self):
+		row = {"discount_percentage_up": 0, "advance_tax": 0.5}
+		self.as_admin(use_last_purchase=1)
+		draft = self.order(rows=((3, 7, row),), submit=0)["doc"]
+		self.assertEqual(draft["items"][0]["advance_tax_amount"], 4.13)
+		frappe.db.set_value(f"{PO} Item", draft["items"][0]["name"], "advance_tax", 14.95)
+		opened = api.get_doc(self.profile, PO, draft["name"])["doc"]
+		self.assertEqual((opened["items"][0]["advance_tax"], opened["items"][0]["_modes"]), (0.5, {}))
+		saved = api.save_doc(self.profile, frappe.as_json(opened), 1)["doc"]
+		frappe.db.set_value(f"{PO} Item", saved["items"][0]["name"], "advance_tax", 14.95)
+		self.assertEqual(items.get_item(self.profile, CO, item_code="PA Item 3")["advance_tax"], 0.5)
+
+	def test_list_has_net_and_rounded_total(self):
+		po = self.order(rows=((1, 1, {"unit_price": 100.3}),))["doc"]
+		found = api.list_docs(self.profile, PO, json.dumps({"columns": {"name": po["name"], "rounded_total": str(po["rounded_total"])}}))
+		self.assertEqual((found["total"], found["rounded"]), (po["grand_total"], po["rounded_total"]))
+		self.assertNotEqual(found["total"], found["rounded"])
+
 	def test_typed_amounts_survive_save_and_mapping(self):
 		po = self.order(rows=((1, 7, {"gst_amount": 33.33, "discount_amount_up": 11.11, "_modes": {"gst": "amt", "disc": "amt"}}),))["doc"]
 		self.assertAlmostEqual(po["items"][0]["gst_amount"], 33.33)
@@ -650,7 +729,7 @@ class TestFlow(IntegrationTestCase):
 		cases = []
 		for _i in range(400):
 			row = {"qty": random.choice([0, 1, 3, 7, 144, 1440]), "tax_on": random.choice(["DA", "MRP"]),
-				"discount_on": random.choice(["GA", "TA", "IA"]), "last_purchase_rate": random.choice([0, 50]), "selling_rate": random.choice([0, 90])}  # fmt: skip
+				"discount_on": random.choice(["GA", "TA", "IA"]), "gst_per_piece": random.choice([0, 1]), "conversion_factor": random.choice([1, 12, 54]), "last_purchase_rate": random.choice([0, 50]), "selling_rate": random.choice([0, 90])}  # fmt: skip
 			for f in ("unit_price", "maximum_retail_price"):
 				row[f] = random.uniform(0, 300)
 			for pct, amt in pricing.PAIRS.values():

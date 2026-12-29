@@ -105,6 +105,11 @@ def compute(row, modes, prec):
 
 	disc_pct, disc_amt = pair("disc", amount_up)
 	after_disc = amount_up - disc_amt
+	# some suppliers round the GST of one piece and multiply: 10 x 18 / 118 = 1.53, x 810 = 1239.30
+	pieces = qty * (g("conversion_factor") or 1) if row.get("gst_per_piece") else 0
+
+	def gst(amount):
+		return flt(amount / pieces, 2) * pieces if pieces else amount
 
 	if row.get("tax_on") == "MRP":
 		# GST is already inside the M.R.P
@@ -112,11 +117,11 @@ def compute(row, modes, prec):
 		gst_pct, gst_amt = pair(
 			"gst",
 			mrp,
-			lambda pct: mrp * pct / (100 + pct) if pct > -100 else 0,
+			lambda pct: gst(mrp * pct / (100 + pct)) if pct > -100 else 0,
 			lambda amt: amt / (mrp - amt) * 100 if mrp - amt > 0 else 0,
 		)
 	else:
-		gst_pct, gst_amt = pair("gst", after_disc)
+		gst_pct, gst_amt = pair("gst", after_disc, lambda pct: gst(after_disc * pct / 100))
 
 	adv_pct, adv_amt = pair("adv", after_disc + gst_amt)
 
@@ -162,8 +167,37 @@ def infer_modes(row):
 	return modes
 
 
+def find_gst_per_piece(row):
+	"""Saved with the switch on before its field existed: the GST only fits when it is worked out per piece."""
+	if row.get("gst_per_piece") or "gst" not in infer_modes(row):
+		return
+	row.gst_per_piece = 1
+	if "gst" in infer_modes(row):
+		row.gst_per_piece = 0
+
+
+def repair_percent(row):
+	"""Puts back a % that no longer gives its amount.
+
+	Another app or script may use the same field for something else, e.g. write the advance tax of the
+	row (14.95) into Adv Tax %. The amount is what was billed, so the % is worked out from it.
+	"""
+	modes = infer_modes(row)
+	for key in PAIRS:
+		if key not in modes:
+			continue
+		pct_field, amt_field = PAIRS[key]
+		exact = compute(row, {key: "amt"}, AS_STORED)[pct_field]
+		for digits in (2, 4, 6):
+			row.update({pct_field: flt(exact, digits)})
+			if abs(flt(compute(row, {}, AS_STORED)[amt_field]) - flt(row.get(amt_field))) <= 0.0051:
+				break
+
+
 def adopt_plain_row(row):
-	"""A row made outside this screen has a rate but no Unit Price."""
+	"""A row made outside this screen has a rate but no Unit Price; one changed elsewhere may have a wrong %."""
+	if flt(row.get("unit_price")):
+		repair_percent(row)
 	if not flt(row.get("unit_price")) and flt(row.get("rate")):
 		row.unit_price = row.rate
 		for pct, amt in PAIRS.values():

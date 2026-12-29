@@ -32,6 +32,9 @@ export function compute(row, modes, prec, flt = window.flt) {
 
 	const [disc_pct, disc_amt] = pair("disc", amount_up);
 	const after_disc = amount_up - disc_amt;
+	// some suppliers round the GST of one piece and multiply: 10 x 18 / 118 = 1.53, x 810 = 1239.30
+	const pieces = num(row.gst_per_piece) ? qty * (num(row.conversion_factor) || 1) : 0;
+	const gst = (amount) => (pieces ? flt(amount / pieces, 2) * pieces : amount);
 
 	let gst_pct, gst_amt;
 	if (row.tax_on === "MRP") {
@@ -40,11 +43,11 @@ export function compute(row, modes, prec, flt = window.flt) {
 		[gst_pct, gst_amt] = pair(
 			"gst",
 			mrp,
-			(pct) => (pct > -100 ? (mrp * pct) / (100 + pct) : 0),
+			(pct) => (pct > -100 ? gst((mrp * pct) / (100 + pct)) : 0),
 			(amt) => (mrp - amt > 0 ? (amt / (mrp - amt)) * 100 : 0)
 		);
 	} else {
-		[gst_pct, gst_amt] = pair("gst", after_disc);
+		[gst_pct, gst_amt] = pair("gst", after_disc, (pct) => gst((after_disc * pct) / 100));
 	}
 
 	const [adv_pct, adv_amt] = pair("adv", after_disc + gst_amt);

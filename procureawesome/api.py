@@ -13,8 +13,9 @@ from frappe.utils import cint, flt, getdate, nowdate, nowtime
 from pypika.terms import Case
 
 from procureawesome import discount, pricing, row_taxes
-from procureawesome.items import pricing_for, refresh_sale_rates, stock_map
+from procureawesome.items import pricing_for, refresh_sale_rates, stock_map, supplier_gst_per_piece
 from procureawesome.profile import Access, user_profiles
+from procureawesome.setup import install
 
 PO, PR, PI = "Purchase Order", "Purchase Receipt", "Purchase Invoice"
 DATE_FIELD = {PO: "transaction_date", PR: "posting_date", PI: "posting_date"}
@@ -23,10 +24,11 @@ LIST_FIELDS = {
 	PR: ["supplier_delivery_note", "set_warehouse", "per_billed", "is_return"],
 	PI: ["bill_no", "update_stock", "outstanding_amount", "is_return"],
 }
-SORTABLE = {"name", "supplier_name", "grand_total", "status", "company", "owner", "creation"}
+SORTABLE = {"name", "supplier_name", "grand_total", "rounded_total", "status", "company", "owner", "creation"}
 PRICE_INPUTS = (
 	"unit_price", "maximum_retail_price", "discount_percentage_up", "discount_amount_up", "tax_on", "gst_", "gst_amount",
 	"advance_tax", "advance_tax_amount", "discount_on", "special_discount", "special_discount_amount",
+	"gst_per_piece",
 )
 
 
@@ -52,6 +54,7 @@ def get_boot(profile=None):
 				for f in (
 					"company", "supplier", "bypass_purchase_receipt", "allow_direct_receipt", "allow_direct_invoice",
 					"allow_submit", "allow_cancel", "allow_delete", "allow_price_change", "hide_profit", "letter_head", "update_item_prices",
+					"allow_gst_per_piece",
 				)
 			},
 			"print_formats": {PO: doc.po_print_format, PR: doc.pr_print_format, PI: doc.pi_print_format},
@@ -105,6 +108,11 @@ def _base_query(access, doctype, fields, conditions=()):
 	return query
 
 
+def _payable(table):
+	"""Rounded total; the net total where rounding is switched off."""
+	return Case().when(table.base_rounded_total != 0, table.base_rounded_total).else_(table.base_grand_total)
+
+
 def _conditions(doctype, filters):
 	date_field = DATE_FIELD[doctype]
 	out = []
@@ -126,7 +134,7 @@ def _conditions(doctype, filters):
 			out.append([field, "=", value])
 		elif field == "update_stock":
 			out.append([field, "=", cint(value)])
-		elif field == "grand_total":
+		elif field in ("grand_total", "rounded_total"):
 			op = next((o for o in (">=", "<=", ">", "<") if value.startswith(o)), None)
 			number = flt(value[len(op) if op else 0 :].replace(",", ""))
 			if op:
@@ -174,13 +182,17 @@ def list_docs(profile, doctype, filters=None, start=0, page_length=50, sort_by="
 		r.owner_name = names[r.owner]
 
 	ids = narrowed(["name"])
-	count, total = (
+	count, total, rounded = (
 		frappe.qb.from_(table)
-		.select(Count("*"), Sum(Case().when(table.docstatus == 2, 0).else_(table.base_grand_total)))
+		.select(
+			Count("*"),
+			Sum(Case().when(table.docstatus == 2, 0).else_(table.base_grand_total)),
+			Sum(Case().when(table.docstatus == 2, 0).else_(_payable(table))),
+		)
 		.where(table.name.isin(ids))
 		.run()[0]
 	)
-	return {"rows": rows, "count": cint(count), "total": flt(total)}
+	return {"rows": rows, "count": cint(count), "total": flt(total), "rounded": flt(rounded)}
 
 
 @frappe.whitelist()
@@ -218,10 +230,13 @@ def dashboard(profile):
 			return None
 		table = frappe.qb.DocType(doctype)
 		ids = _base_query(access, doctype, ["name"], conditions)
-		count, total = (
-			frappe.qb.from_(table).select(Count("*"), Sum(table.base_grand_total)).where(table.name.isin(ids)).run()[0]
+		count, total, rounded = (
+			frappe.qb.from_(table)
+			.select(Count("*"), Sum(table.base_grand_total), Sum(_payable(table)))
+			.where(table.name.isin(ids))
+			.run()[0]
 		)
-		return {"count": cint(count), "total": flt(total)}
+		return {"count": cint(count), "total": flt(total), "rounded": flt(rounded)}
 
 	out = {}
 	for doctype, date_field in DATE_FIELD.items():
@@ -295,6 +310,8 @@ def _pack(access, doc):
 			row.gross_profit_percentage = flt(gp / flt(row.rate) * 100, 2) if flt(row.rate) else 0
 	modes = []
 	for row in doc.items:
+		if access.allow_gst_per_piece:
+			pricing.find_gst_per_piece(row)
 		pricing.adopt_plain_row(row)
 		modes.append(pricing.infer_modes(row))
 	data = doc.as_dict(convert_dates_to_str=True)
@@ -332,13 +349,14 @@ def exchange_rate(from_currency, to_currency, date=None):
 
 @frappe.whitelist()
 def supplier_defaults(profile, supplier):
-	Access(profile)
+	access = Access(profile)
 	doc = frappe.get_cached_doc("Supplier", supplier)
 	doc.check_permission("read")
 	return {
 		"supplier_name": doc.supplier_name,
 		"currency": doc.default_currency,
 		"payment_terms_template": doc.payment_terms,
+		"gst_per_piece": supplier_gst_per_piece(access, supplier),
 	}
 
 
@@ -407,6 +425,15 @@ def _restore_sale_rate(access, doc, before):
 		row.selling_rate = flt(source.selling_rate) if source else _list_prices(access, doc, row)["selling_rate"]
 
 
+def _lock_gst_per_piece(access, doc, before):
+	"""Not offered by this profile: only rows that already have it, or come from a row that has it, keep it."""
+	stored = {r.name: r for r in before.items} if before else {}
+	for row in doc.items:
+		if cint(row.get("gst_per_piece")):
+			source = _source_row(row, stored)
+			row.gst_per_piece = cint(source.get("gst_per_piece")) if source else 0
+
+
 def _lock_prices(access, doc, before):
 	"""Profile does not allow price changes: put back the prices the row should have."""
 	stored = {r.name: r for r in before.items} if before else {}
@@ -423,6 +450,7 @@ def _lock_prices(access, doc, before):
 			row._modes = typed
 		else:
 			row.update(_list_prices(access, doc, row))
+			row.gst_per_piece = supplier_gst_per_piece(access, doc.supplier)
 			row._modes = {}
 
 	_lock_order_discount(access, doc, before)
@@ -502,6 +530,15 @@ def _prepare(access, data):
 	_set_defaults(access, doc, before)
 	if access.hide_profit or (access.update_item_prices and not access.allow_price_change):
 		_restore_sale_rate(access, doc, before)
+	if any(cint(r.get("gst_per_piece")) for r in doc.items) and f"{doctype} Item" in install.missing_gst_per_piece():
+		frappe.throw(
+			_("GST per Piece cannot be saved yet, because its field is missing in {0}. Ask your administrator to save the Procurement Profile once, or to run bench migrate.").format(
+				_(f"{doctype} Item")
+			),
+			title=_("Not saved"),
+		)
+	if not access.allow_gst_per_piece:
+		_lock_gst_per_piece(access, doc, before)
 	if not access.allow_price_change:
 		_lock_prices(access, doc, before)
 	refresh_sale_rates(access, doc)

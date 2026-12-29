@@ -45,13 +45,14 @@ Only System Manager and Purchase Master Manager can edit a profile. Do not give 
 | Allow Submit / Cancel / Delete Draft | On top of the role permissions |
 | Allow Price, Discount and Tax Change | Off: prices come from the source document, last purchase or price list |
 | Hide Sale Rate and Profit Columns | On the screen and in the app's print formats. The values stay correct in the database |
+| **Allow GST per Piece** | Shows the GST per Piece switch on the screen. See Calculation |
 | **Update Item Prices on Submit** | Receipts and invoices write Sale Rate and M.R.P to the price lists. See below |
 | **Post Order Discount to an Account** | Order Disc goes to the taxes table instead of Additional Discount. See below |
 | **Post GST / FED Amount to an Account** | Per company, through the taxes table. See below |
 | **Cost Center** | For the discount, GST and FED rows. Blank = default of the company |
 | **Decimals** | Qty, Rate, Value, Tax Amount, Tax % and Discount %. See below |
 | Price lists | Unit Price, Sale Rate and M.R.P |
-| Last Purchase Prices win over Price Lists | Same as `USE_LAST_PURCHASE_PRICES` in the old client script |
+| Last Purchase Prices win over Price Lists | Unit Price and M.R.P come from the last purchase. Sale Rate always comes from the Sale Price List when it has a price, converted to the UOM of the row |
 
 The server checks all of this on every call. The profile governs this screen only: a user who also has rights to the standard
 ERPNext forms can still use those, so limit them with role and user permissions if needed.
@@ -81,6 +82,17 @@ Adv Tax Amt   = (After Disc + GST) x Adv Tax %
 Special Disc  = % of: GA After Disc, TA After Disc + GST + Adv Tax, IA Amount
 Net TP (rate) = (After Disc + GST + Adv Tax - Special Disc) / Qty
 ```
+
+**GST per Piece** (switch on the screen, when the profile allows it) is for suppliers who round the GST of one piece:
+
+```
+GST of a piece = round(M.R.P / pieces per UOM x GST / (100+GST), 2)     Tax on MRP
+               = round(After Disc / pieces x GST %, 2)                  Tax on DA
+GST Amt        = GST of a piece x Qty x pieces per UOM
+```
+
+A new document takes the switch from the last document of the same supplier. Documents made from an order or receipt keep it.
+**Apply Tax / Discount** above the items sets Tax on, GST %, Special Disc and Adv Tax % on all rows at once.
 
 It is the calculation of the earlier Purchase Order client script, with two differences: percentages keep 6 decimals instead
 of 2, and TP Diff / GP stay 0 when there is no last purchase or no sale rate. GST and advance tax are part of the rate and are

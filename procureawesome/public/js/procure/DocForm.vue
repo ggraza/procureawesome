@@ -49,6 +49,7 @@
 				<label><span>{{ __("Stock Location") }}:<em>*</em></span><select class="pa-input" :value="doc.set_warehouse || ''" :disabled="!editable || from_receipt" @change="set_warehouse($event.target.value)"><option value="">{{ doc.items.length ? __("As per rows") : __("Select") }}</option><option v-for="w in company.warehouses" :key="w">{{ w }}</option></select></label>
 				<label v-if="doctype === PO && doc.docstatus === 1 && can.submit" class="pa-toggle"><span>{{ __("Close PO") }}:</span><input type="checkbox" role="switch" :checked="doc.status === 'Closed'" @click.prevent="toggle_close" /></label>
 				<label v-if="doctype === PI && !linked && profile.bypass_purchase_receipt" class="pa-toggle"><span>{{ __("Update Stock") }}:</span><input type="checkbox" role="switch" :checked="!!doc.update_stock" :disabled="!editable" @change="set('update_stock', $event.target.checked ? 1 : 0)" /></label>
+				<label v-if="profile.allow_gst_per_piece" class="pa-toggle" :title="__('GST is calculated on one piece, rounded to 2 decimals, then multiplied by the pieces')"><span>{{ __("GST per Piece") }}:</span><input type="checkbox" role="switch" :checked="per_piece" :disabled="!editable || !profile.allow_price_change" @change="set_per_piece($event.target.checked)" /></label>
 				<div class="pa-stock">
 					<span>{{ __("Stock") }}</span><b :title="focus_row ? focus_row.item_name : ''">{{ show('qty', focus_stock) }}</b>
 					<button :disabled="!focus_row || !focus_row.item_code" @click="history = focus_row">{{ __("TP Analysis") }}</button>
@@ -56,7 +57,7 @@
 			</div>
 
 			<ItemGrid ref="grid" :rows="doc.items" :entry="entry" :editable="editable" :allow_price="!!profile.allow_price_change" :allow_sale="!!profile.update_item_prices" :hide_profit="!!profile.hide_profit" :warehouses="company.warehouses" :stock="stock" :default_warehouse="doc.set_warehouse"
-				@change="change" @add="add_entry" @remove="remove" @scan="scan" @help="picking = true" @focus-row="focus_row = $event" @move="move" @uoms="load_uoms">
+				@change="change" @add="add_entry" @remove="remove" @scan="scan" @help="picking = true" @focus-row="focus_row = $event" @move="move" @uoms="load_uoms" @bulk="bulk = true">
 				<button v-if="editable && is_new && doctype !== PO" class="pa-btn" @click="sourcing = true">{{ doctype === PR ? __("Get from Purchase Order") : __("Get from pending documents") }}</button>
 			</ItemGrid>
 
@@ -83,6 +84,7 @@
 		</div>
 
 		<ItemPicker v-if="picking" :profile="profile.name" :warehouse="doc.set_warehouse" @close="picking = false" @pick="pick_items" />
+		<BulkTax v-if="bulk" :count="doc.items.length" @close="bulk = false" @apply="apply_bulk" />
 		<History v-if="history" :profile="profile.name" :item="history.item_code" :title="history.item_name" @close="history = null" />
 		<SourcePicker v-if="sourcing" :boot="boot" :target="doctype" :supplier="doc.supplier" @close="sourcing = false" @mapped="from_source" />
 	</div>
@@ -95,6 +97,7 @@ import DateInput from "./DateInput.vue";
 import NumInput from "./NumInput.vue";
 import ItemGrid from "./ItemGrid.vue";
 import ItemPicker from "./ItemPicker.vue";
+import BulkTax from "./BulkTax.vue";
 import History from "./History.vue";
 import SourcePicker from "./SourcePicker.vue";
 import { DATE_FIELD, PI, PO, PR } from "./config.js";
@@ -117,6 +120,8 @@ const busy = ref(false);
 const error = ref("");
 const picking = ref(false);
 const sourcing = ref(false);
+const bulk = ref(false);
+const per_piece = ref(false); // GST per piece: kept on each row, this is the switch for all
 const history = ref(null);
 const focus_row = ref(null);
 const grid = ref(null);
@@ -163,6 +168,7 @@ function open_packed(p, is_dirty = false) {
 	other_taxes.value = p.other_taxes;
 	dirty.value = is_dirty;
 	focus_row.value = null;
+	per_piece.value = p.doc.items.length > 0 && p.doc.items.every((r) => num(r.gst_per_piece));
 	new_entry();
 }
 async function load() {
@@ -214,6 +220,8 @@ async function set_supplier(value, label, quiet) {
 	const d = await call("api.supplier_defaults", { profile: profile.name, supplier: value });
 	if (doc.value.supplier !== value) return;
 	doc.value.supplier_name = d.supplier_name;
+	// the way this supplier was billed last time
+	if (profile.allow_gst_per_piece && !doc.value.items.length) set_per_piece(!!d.gst_per_piece, true);
 	if (d.payment_terms_template && props.doctype !== PR) doc.value.payment_terms_template = d.payment_terms_template;
 	const currency = d.currency || company.value.currency;
 	if (currency !== doc.value.currency) await set_currency(currency);
@@ -223,6 +231,15 @@ async function set_currency(value) {
 	set("currency", value);
 	doc.value.conversion_rate = value === company.value.currency ? 1 : num(await call("api.exchange_rate", { from_currency: value, to_currency: company.value.currency, date: doc.value[date_field] }));
 	if (!doc.value.conversion_rate) alert(__("Enter the exchange rate of {0}.", [value]), "orange");
+}
+function set_per_piece(on, quiet) {
+	per_piece.value = on;
+	for (const row of [entry.value, ...doc.value.items]) {
+		if (!row.item_code) continue;
+		row.gst_per_piece = on ? 1 : 0;
+		recalc(row, prec);
+	}
+	if (!quiet) touch();
 }
 function set_company(value) {
 	set("company", value);
@@ -258,7 +275,7 @@ function fetch_item(args) {
 function to_row(d, qty = 1) {
 	const { stock: s, uoms, ...rest } = d;
 	Object.assign(stock, s);
-	const row = { ...rest, qty, _uoms: uoms, _modes: {}, _key: `row${++key}`, warehouse: doc.value.set_warehouse };
+	const row = { ...rest, qty, gst_per_piece: profile.allow_gst_per_piece && per_piece.value ? 1 : 0, _uoms: uoms, _modes: {}, _key: `row${++key}`, warehouse: doc.value.set_warehouse };
 	recalc(row, prec);
 	return row;
 }
@@ -276,7 +293,7 @@ async function scan(code) {
 		grid.value.focus_scan();
 	}
 }
-const same_price = (a, b) => ["unit_price", "discount_percentage_up", "gst_", "advance_tax", "special_discount", "tax_on", "discount_on"].every((f) => a[f] === b[f]);
+const same_price = (a, b) => ["unit_price", "discount_percentage_up", "gst_", "advance_tax", "special_discount", "tax_on", "discount_on"].every((f) => a[f] === b[f]) && num(a.gst_per_piece) === num(b.gst_per_piece);
 function push(row) {
 	// the same product at the same price joins its row
 	const same = doc.value.items.find((r) => r.item_code === row.item_code && r.uom === row.uom && r.warehouse === row.warehouse && !Object.values(r._modes).includes("amt") && !Object.values(row._modes).includes("amt") && same_price(r, row));
@@ -329,6 +346,20 @@ async function change(row, field, value) {
 		}
 	}
 	recalc(row, prec);
+}
+function apply_bulk(values) {
+	bulk.value = false;
+	for (const row of doc.value.items) {
+		for (const [field, value] of Object.entries(values)) {
+			row[field] = value;
+			if (TYPED[field]) row._modes[TYPED[field][0]] = TYPED[field][1];
+			// the same rate for sites that keep it in a field of their own; ignored where there is none
+			if (field === "advance_tax" && "advance_tax_rate" in row) row.advance_tax_rate = value;
+		}
+		recalc(row, prec);
+	}
+	touch();
+	alert(__("Applied to {0} items", [doc.value.items.length]));
 }
 async function load_uoms(row) {
 	if (row._uoms) return;

@@ -75,6 +75,9 @@ def _update(doc, row, item_code, uom, price_list, rate_field, rate):
 
 	if flt(row.conversion_factor) > 1 and flt(row.get(rate_field)) < flt(row.rate) / 2:
 		# a carton for less than half its cost: this is the price of one piece, entered on a carton row
+		piece = next((p for p in general if p.uom == stock_uom), None)
+		if piece and abs(flt(piece.price_list_rate) - rate * flt(row.conversion_factor if uom == stock_uom else 1)) < 0.01:
+			return None
 		return False, _("{0} &rarr; {1}: {2} per {3} is far below the cost {4}. Check the rate; the price list was not changed.").format(
 			escape_html(item_code), escape_html(price_list), frappe.format(row.get(rate_field), "Float"),
 			escape_html(row.uom), frappe.format(row.rate, "Float"),

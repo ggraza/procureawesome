@@ -1,0 +1,191 @@
+diff --git a/procureawesome/__init__.py b/procureawesome/__init__.py
+index 2c00ebc..869a24b 100644
+--- a/procureawesome/__init__.py
++++ b/procureawesome/__init__.py
+@@ -1,4 +1,4 @@
+-__version__ = "1.5.0"
++__version__ = "1.5.1"
+ 
+ 
+ def check_app_permission():
+diff --git a/procureawesome/api.py b/procureawesome/api.py
+index c543c06..6468166 100644
+--- a/procureawesome/api.py
++++ b/procureawesome/api.py
+@@ -13,7 +13,7 @@ from frappe.utils import cint, flt, getdate, nowdate, nowtime
+ from pypika.terms import Case
+ 
+ from procureawesome import discount, pricing, row_taxes
+-from procureawesome.items import pricing_for, stock_map
++from procureawesome.items import pricing_for, refresh_sale_rates, stock_map
+ from procureawesome.profile import Access, user_profiles
+ 
+ PO, PR, PI = "Purchase Order", "Purchase Receipt", "Purchase Invoice"
+@@ -287,6 +287,12 @@ def _links(doc):
+ 
+ 
+ def _pack(access, doc):
++	if not doc.docstatus and not doc.get("is_return"):
++		refresh_sale_rates(access, doc)
++		for row in doc.items:
++			gp = flt(row.selling_rate) - flt(row.rate) if flt(row.selling_rate) else 0
++			row.gross_profit_amount = flt(gp, 2)
++			row.gross_profit_percentage = flt(gp / flt(row.rate) * 100, 2) if flt(row.rate) else 0
+ 	modes = []
+ 	for row in doc.items:
+ 		pricing.adopt_plain_row(row)
+@@ -498,6 +504,7 @@ def _prepare(access, data):
+ 		_restore_sale_rate(access, doc, before)
+ 	if not access.allow_price_change:
+ 		_lock_prices(access, doc, before)
++	refresh_sale_rates(access, doc)
+ 
+ 	if not _keeps_decimals(doc):
+ 		rate = access.decimals.rate
+diff --git a/procureawesome/items.py b/procureawesome/items.py
+index 4e2cfdc..ac79d3a 100644
+--- a/procureawesome/items.py
++++ b/procureawesome/items.py
+@@ -43,6 +43,7 @@ def last_purchases(item_code, companies, supplier=None, limit=1):
+ 				parent.supplier_name,
+ 				parent.conversion_rate,
+ 				parent.creation.as_("parent_creation"),
++				parent.procurement_profile,
+ 			)
+ 			.where((child.item_code == item_code) & (child.docstatus == 1) & (child.qty > 0))
+ 			.where(parent.company.isin(companies))
+@@ -83,6 +84,30 @@ def price_list_rate(price_list, item, uom, factor, date, supplier=None):
+ 	return best[1] if best else 0
+ 
+ 
++def refresh_sale_rates(access, doc):
++	"""Sale Rate of the rows of a draft, for the UOM of the row.
++
++	The old client script stored the list price of one piece on carton rows. Unless purchases set the
++	sale prices, Sale Rate is just the list price, so it is read again. If they do, a typed rate stays
++	and only a rate that is exactly the unconverted piece price is corrected.
++	"""
++	for row in doc.items:
++		if not row.item_code:
++			continue
++		factor = flt(row.conversion_factor) or 1
++		listed = price_list_rate(
++			access.sale_price_list, frappe.get_cached_doc("Item", row.item_code), row.uom, factor,
++			getdate(doc.get(SOURCES[doc.doctype]) or nowdate()),
++		) / (flt(doc.conversion_rate) or 1)  # fmt: skip
++		if access.decimals.rate is not None:
++			listed = flt(listed, access.decimals.rate)
++		if not listed:
++			continue
++		unconverted = factor != 1 and abs(flt(row.selling_rate) * factor - listed) < 0.01 * factor
++		if not access.update_item_prices or unconverted:
++			row.selling_rate = listed
++
++
+ def pricing_for(access, item, uom, factor, supplier, company, date, conversion_rate=1):
+ 	"""Prices of one row, in the document currency and the given UOM."""
+ 	date, conversion_rate = getdate(date or nowdate()), flt(conversion_rate) or 1
+@@ -120,6 +145,9 @@ def pricing_for(access, item, uom, factor, supplier, company, date, conversion_r
+ 			for field, value in prices.items():
+ 				# when purchases write the price lists, the list is the newest price; an old purchase must not undo it
+ 				last_wins = access.use_last_purchase_prices and not (access.update_item_prices and field != "unit_price")
++				# Sale Rate is a list price. Documents made outside this screen may hold the price of one piece on a carton row
++				if field == "selling_rate" or (field == "maximum_retail_price" and not last.procurement_profile):
++					last_wins = False
+ 				if value and (last_wins or not out[field]):
+ 					out[field] = value
+ 	if supplier:
+diff --git a/procureawesome/price_update.py b/procureawesome/price_update.py
+index 55a6b20..4bf2016 100644
+--- a/procureawesome/price_update.py
++++ b/procureawesome/price_update.py
+@@ -44,9 +44,9 @@ def on_submit(doc, method=None):
+ 		)
+ 	if kept:
+ 		frappe.msgprint(
+-			_("These prices were changed after this purchase was entered, so the newer price was kept:")
++			_("The price list was left as it is, because it has a newer price or the rate here looks wrong:")
+ 			+ "<br>" + "<br>".join(kept),
+-			title=_("Newer Price Kept"),
++			title=_("Price List Not Changed"),
+ 			indicator="orange",
+ 		)  # fmt: skip
+ 
+@@ -73,6 +73,13 @@ def _update(doc, row, item_code, uom, price_list, rate_field, rate):
+ 		# bought by the carton, priced by the piece: the piece price is the one the shop sells with
+ 		rate, uom = rate / (flt(row.conversion_factor) or 1), stock_uom
+ 
++	if flt(row.conversion_factor) > 1 and flt(row.get(rate_field)) < flt(row.rate) / 2:
++		# a carton for less than half its cost: this is the price of one piece, entered on a carton row
++		return False, _("{0} &rarr; {1}: {2} per {3} is far below the cost {4}. Check the rate; the price list was not changed.").format(
++			escape_html(item_code), escape_html(price_list), frappe.format(row.get(rate_field), "Float"),
++			escape_html(row.uom), frappe.format(row.rate, "Float"),
++		)  # fmt: skip
++
+ 	digits = frappe.get_precision("Item Price", "price_list_rate") or 2
+ 	rate = flt(rate, digits)
+ 	same_uom = [p for p in general if p.uom == uom]
+diff --git a/procureawesome/public/js/procure/config.js b/procureawesome/public/js/procure/config.js
+index ae99cb7..e86eb26 100644
+--- a/procureawesome/public/js/procure/config.js
++++ b/procureawesome/public/js/procure/config.js
+@@ -61,7 +61,7 @@ export const GRID_COLUMNS = [
+ 	{ f: "qty", label: "Qty", w: 70, type: "num", k: "qty", edit: true, sum: true },
+ 	{ f: "unit_price", label: "Unit Price", w: 90, type: "num", k: "rate", edit: true, price: true },
+ 	{ f: "selling_rate", label: "Sale Rate", w: 80, type: "num", k: "rate", profit: true },
+-	{ f: "_stock", label: "Sys Qty", w: 70, type: "stock", k: "qty", sum: true },
++	{ f: "_stock", label: "Sys Qty", w: 95, type: "stock", k: "qty", sum: true },
+ 	{ f: "maximum_retail_price", label: "M.R.P", w: 80, type: "num", k: "rate", edit: true, price: true },
+ 	{ f: "amount_up", label: "Amount", w: 95, type: "num", k: "value", sum: true },
+ 	{ f: "discount_percentage_up", label: "Disc %", w: 70, type: "num", k: "discount_percent", edit: true, price: true },
+diff --git a/procureawesome/tests/test_flow.py b/procureawesome/tests/test_flow.py
+index 03649b4..f36e814 100644
+--- a/procureawesome/tests/test_flow.py
++++ b/procureawesome/tests/test_flow.py
+@@ -440,7 +440,7 @@ class TestFlow(IntegrationTestCase):
+ 		frappe.clear_messages()
+ 		self.next(PI, pr)
+ 		self.assertEqual(self.price()[0][0], 135)  # a later invoice of the 130 receipt does not undo it
+-		self.assertIn("Newer Price Kept", [m.get("title") for m in frappe.get_message_log()])
++		self.assertIn("Price List Not Changed", [m.get("title") for m in frappe.get_message_log()])
+ 		self.assertEqual(items.get_item(self.profile, CO, "PATEST1")["selling_rate"], 135)
+ 
+ 	def test_prices_from_update_stock_invoice_and_carton(self):
+@@ -451,6 +451,37 @@ class TestFlow(IntegrationTestCase):
+ 		self.assertEqual((self.price()[0][0], self.price(price_list="PA MRP")[0][0]), (125, 140))
+ 		self.assertEqual(self.price("PA Item 2", uom="Carton")[0][0], 1500)  # no price existed: the UOM of the row
+ 
++	def test_sale_rate_follows_the_uom(self):
++		"""The old client script stored the piece price on carton rows."""
++		frappe.db.delete("Item Price", {"item_code": "PA Item 1", "price_list": ["in", ["PA Sale", "PA MRP"]]})
++		frappe.set_user("Administrator")
++		for pl, rate in (("PA Sale", 110), ("PA MRP", 120)):
++			frappe.get_doc({"doctype": "Item Price", "item_code": "PA Item 1", "price_list": pl, "price_list_rate": rate, "uom": "Nos"}).insert()
++		self.old_price()
++		carton = {"uom": "Carton", "conversion_factor": 12, "unit_price": 1060}
++		self.as_admin(use_last_purchase=1, use_last_purchase_prices=1)
++		po = self.order(rows=((1, 5, carton),))["doc"]
++		old = {"selling_rate": 110, "maximum_retail_price": 120}
++		frappe.db.set_value(f"{PO} Item", po["items"][0]["name"], old)
++		frappe.db.set_value(PO, po["name"], "procurement_profile", None)
++
++		got = items.get_item(self.profile, CO, item_code="PA Item 1", uom="Carton")
++		self.assertEqual((got["unit_price"], got["selling_rate"], got["maximum_retail_price"]), (1060, 1320, 1440))
++		self.assertEqual(items.get_item(self.profile, CO, item_code="PA Item 1", uom="Nos")["selling_rate"], 110)
++
++		draft = self.next(PR, po, submit=0)["doc"]  # made from the old order
++		self.assertEqual(draft["items"][0]["selling_rate"], 1320)
++		frappe.db.set_value(f"{PR} Item", draft["items"][0]["name"], old)
++		row = api.get_doc(self.profile, PR, draft["name"])["doc"]["items"][0]  # an old draft
++		self.assertEqual((row["selling_rate"], row["gross_profit_amount"]), (1320, flt(1320 - row["rate"], 2)))
++
++		# the old M.R.P must not reach the price list as 120 / 12
++		self.as_admin(update_item_prices=1)
++		opened = api.get_doc(self.profile, PR, draft["name"])["doc"]
++		self.assertEqual(opened["items"][0]["selling_rate"], 1320)
++		api.save_doc(self.profile, frappe.as_json(opened), 1)
++		self.assertEqual((self.price()[0][0], self.price(price_list="PA MRP")[0][0]), (110, 120))
++
+ 	def test_locked_user_cannot_set_sale_prices(self):
+ 		self.old_price()
+ 		self.as_admin(update_item_prices=1, allow_price_change=0)

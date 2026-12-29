@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate, nowdate
 
+from procureawesome import pricing
 from procureawesome.profile import Access
 
 SOURCES = {
@@ -58,6 +59,24 @@ def last_purchases(item_code, companies, supplier=None, limit=1):
 			found.append(row)
 	found.sort(key=lambda r: (r.date, r.parent_creation), reverse=True)
 	return found[:limit]
+
+
+def supplier_gst_per_piece(access, supplier):
+	"""Did the last document of this supplier have GST per piece?"""
+	if not access.allow_gst_per_piece or not supplier:
+		return 0
+	latest = None
+	for doctype in SOURCES:
+		found = frappe.get_all(
+			doctype,
+			{"supplier": supplier, "company": ["in", access.companies], "docstatus": ["<", 2], "procurement_profile": ["is", "set"]},
+			["name", "creation"], order_by="creation desc", limit=1,
+		)  # fmt: skip
+		if found and (not latest or found[0].creation > latest[1].creation):
+			latest = (doctype, found[0])
+	if not latest:
+		return 0
+	return int(bool(frappe.db.exists(f"{latest[0]} Item", {"parent": latest[1].name, "gst_per_piece": 1})))
 
 
 def price_list_rate(price_list, item, uom, factor, date, supplier=None):
@@ -134,6 +153,7 @@ def pricing_for(access, item, uom, factor, supplier, company, date, conversion_r
 	if last:
 		out["last_purchase_rate"] = to_this_row(last, last.rate)
 		if access.use_last_purchase:
+			pricing.repair_percent(last)
 			for field in COPIED:
 				if last.get(field):
 					out[field] = last[field]

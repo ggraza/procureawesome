@@ -34,6 +34,11 @@ def make_custom_fields():
 		_add_missing(doctype, missing)
 
 
+def missing_gst_per_piece():
+	"""Item tables without the field that keeps the GST per Piece switch."""
+	return [f"{dt} Item" for dt in HEADERS if not frappe.get_meta(f"{dt} Item").has_field("gst_per_piece")]
+
+
 def _end_of_items_tab(doctype):
 	last, seen_items = None, False
 	for df in frappe.get_meta(doctype).fields:

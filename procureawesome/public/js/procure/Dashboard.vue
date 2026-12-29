@@ -4,7 +4,7 @@
 		<div v-if="d" class="pa-tiles">
 			<template v-for="t in tiles" :key="t.label">
 				<button v-if="t.data" class="pa-tile" @click="$emit('list', t.doctype, t.filter)">
-					<span>{{ __(t.label) }}</span><b>{{ t.data.count }}</b><small>{{ fmt(t.data.total) }}</small>
+					<span>{{ __(t.label) }}</span><b>{{ t.data.count }}</b><small>{{ __("Net") }}: {{ fmt(t.data.total) }}<br />{{ __("Rounded") }}: {{ fmt(t.data.rounded) }}</small>
 				</button>
 			</template>
 		</div>
