@@ -3,7 +3,7 @@
 		<button v-if="editable" class="pa-btn primary" @click="$emit('help')">{{ __("Product help") }} <kbd>F4</kbd></button>
 		<slot />
 		<span class="pa-grow" />
-		<button v-if="editable && allow_price" class="pa-btn" :disabled="!rows.length" :title="__('Set tax and special discount on all items')" @click="$emit('bulk')">{{ __("Apply Tax / Discount") }}</button>
+		<button v-if="editable && allow_price && !off.has('bulk')" class="pa-btn" :disabled="!rows.length" :title="__('Set tax and special discount on all items')" @click="$emit('bulk')">{{ __("Apply Tax / Discount") }}</button>
 		<span class="pa-note">{{ __("{0} fields hidden", [hidden_count]) }}</span>
 		<button class="pa-iconbtn" :title="__('Choose columns')" @click="choosing = true"><Icon name="dots" /></button>
 		<button class="pa-iconbtn round" :title="__('Save column layout')" @click="save_layout"><Icon name="save" /></button>
@@ -65,7 +65,7 @@ import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
 import NumInput from "./NumInput.vue";
 import { GRID_COLUMNS } from "./config.js";
-import { alert, num, remember, show } from "./utils.js";
+import { alert, hidden as off, num, remember, show } from "./utils.js";
 
 const props = defineProps({ rows: Array, entry: Object, editable: Boolean, allow_price: Boolean, allow_sale: Boolean, hide_profit: Boolean, warehouses: Array, stock: Object, default_warehouse: String });
 const emit = defineEmits(["change", "add", "remove", "scan", "help", "focus-row", "move", "uoms", "bulk"]);

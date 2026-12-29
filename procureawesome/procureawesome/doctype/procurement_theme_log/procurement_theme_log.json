@@ -1,0 +1,99 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 22:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-29 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "ProcureAwesome",
+ "name": "Procurement Theme Log",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "field_order": [
+  "user",
+  "procurement_profile",
+  "setting",
+  "cb1",
+  "old_theme",
+  "new_theme",
+  "changed_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "procurement_profile",
+   "fieldtype": "Link",
+   "label": "Procurement Profile",
+   "options": "Procurement Profile",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "setting",
+   "fieldtype": "Select",
+   "label": "Setting",
+   "options": "Theme\nTemplate\nSidebar\nNavbar",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "old_theme",
+   "fieldtype": "Data",
+   "label": "Old Value",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "new_theme",
+   "fieldtype": "Data",
+   "label": "New Value",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "changed_on",
+   "fieldtype": "Datetime",
+   "label": "Changed On",
+   "in_list_view": 1,
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1,
+   "email": 1
+  },
+  {
+   "role": "Purchase Master Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "autoname": "hash",
+ "in_create": 1
+}

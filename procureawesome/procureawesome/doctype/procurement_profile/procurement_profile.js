@@ -35,3 +35,12 @@ frappe.ui.form.on("Procurement Profile", {
 		);
 	},
 });
+
+// Help tab
+frappe.ui.form.on("Procurement Profile", {
+	onload_post_render(frm) {
+		frappe
+			.call("procureawesome.account.guide", { part: "profile" })
+			.then((r) => frm.get_field("procurement_profile_help").$wrapper.html(r.message));
+	},
+});

@@ -1,0 +1,102 @@
+{#- One guide for three places: the screen (part=user), Procurement Profile > Help (profile), ProcureAwesome Settings > Help (settings) -#}
+{%- macro step(n, title, text) -%}
+<li><b class="n">{{ n }}</b><div><h4>{{ title }}</h4><p>{{ text }}</p></div></li>
+{%- endmacro -%}
+{%- macro row(a, b) -%}<tr><td><b>{{ a }}</b></td><td>{{ b }}</td></tr>{%- endmacro -%}
+{%- macro key(a, b) -%}<tr><td><kbd>{{ a }}</kbd></td><td>{{ b }}</td></tr>{%- endmacro -%}
+<style>
+.pa-guide { --g-card: var(--card, var(--card-bg, #fff)); --g-ink: var(--ink, var(--text-color, #1f272e)); --g-soft: var(--soft, var(--text-muted, #687178)); --g-line: var(--line, var(--border-color, #d8dce3)); --g-main: var(--blue, var(--primary, #2b5bd7)); --g-on: var(--on-p, #fff); color: var(--g-ink); font-size: 13px; line-height: 1.55; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.pa-guide h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; color: inherit; } .pa-guide h4 { font-size: 14px; font-weight: 600; margin: 0 0 2px; color: inherit; } .pa-guide p { margin: 0; color: var(--g-soft); }
+.pa-guide ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pa-guide li, .pa-guide .box { background: var(--g-card); border: 1px solid var(--g-line); border-radius: 10px; padding: 12px 14px; } .pa-guide ol li { display: flex; gap: 12px; }
+.pa-guide .n { width: 28px; height: 28px; flex: none; border-radius: 8px; background: var(--g-main); color: var(--g-on); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.pa-guide aside { display: grid; gap: 10px; } .pa-guide .wide { grid-column: 1 / -1; }
+.pa-guide table { width: 100%; border-collapse: collapse; } .pa-guide td { padding: 5px 8px 5px 0; border-top: 1px solid var(--g-line); vertical-align: top; color: var(--g-soft); } .pa-guide td:first-child { width: 36%; color: var(--g-ink); } .pa-guide tr:first-child td { border-top: 0; } .pa-guide td b { font-weight: 600; }
+.pa-guide kbd { background: none; border: 1px solid var(--g-line); border-radius: 4px; padding: 1px 6px; color: var(--g-ink); font-size: 12px; box-shadow: none; white-space: nowrap; }
+.pa-guide pre { margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--g-line); border-radius: 6px; background: none; color: var(--g-ink); font-size: 12px; overflow-x: auto; white-space: pre; }
+@media (max-width: 900px) { .pa-guide { grid-template-columns: 1fr; } }
+</style>
+<div class="pa-guide">
+{%- if part == "user" %}
+	<section>
+		<h3>{{ _("The everyday flow") }}</h3>
+		<ol>
+			{{ step(1, _("Make a Purchase Order"), _("Purchase Order > +. Choose the vendor, then scan or search a product. Enter moves to the next field, and on the last field the row is added.")) }}
+			{{ step(2, _("Type prices and taxes as on the bill"), _("Type the % or the amount; the other one follows. Apply Tax / Discount sets GST, advance tax and special discount on all items at once.")) }}
+			{%- if p.allow_gst_per_piece %}
+			{{ step(3, _("GST per Piece, for some vendors"), _("Switch it on when the vendor rounds the GST of one piece and multiplies it. The next bill of that vendor starts with the same setting.")) }}
+			{%- else %}
+			{{ step(3, _("Check before you submit"), _("Compare the totals at the bottom with the vendor's bill. Save keeps a draft you can change; Submit is final.")) }}
+			{%- endif %}
+			{%- if p.bypass_purchase_receipt or not p %}
+			{{ step(4, _("Goods arrive: make the invoice"), _("Open the order > Create Purchase Invoice (Update Stock). Lower the quantity if only a part came; the rest stays open on the order.")) }}
+			{%- else %}
+			{{ step(4, _("Goods arrive: receipt, then invoice"), _("Open the order > Create Purchase Receipt. This adds the stock. When the bill comes, open the receipt > Create Purchase Invoice.")) }}
+			{%- endif %}
+			{{ step(5, _("Print"), _("The yellow button opens a preview. You can change the format and hide columns there before printing.")) }}
+			{{ step(6, _("Correct a mistake"), _("A draft can be edited or deleted. A submitted document has to be cancelled and then amended, if your profile allows it.")) }}
+		</ol>
+	</section>
+	<aside>
+		<div class="box"><h3>{{ _("How a row is calculated") }}</h3><pre>{{ _("Amount") }}       = {{ _("Unit Price") }} x {{ _("Qty") }}
+{{ _("After Disc") }}   = {{ _("Amount") }} - {{ _("Disc") }}
+GST (DA)     = {{ _("After Disc") }} x GST %
+GST (MRP)    = M.R.P x {{ _("Qty") }} x GST / (100 + GST)
+Adv Tax      = ({{ _("After Disc") }} + GST) x %
+Net TP       = ({{ _("After Disc") }} + GST + Adv Tax
+                - Special Disc) / {{ _("Qty") }}</pre></div>
+		<div class="box"><h3>{{ _("Keyboard") }}</h3><table>
+			{{ key("Enter", _("Next field; in a lower row, the same column of the next row")) }}
+			{{ key("Ctrl + Enter", _("Add the row at once")) }}
+			{{ key("F4", _("Product help")) }}
+			{{ key("Ctrl + S", _("Save")) }}
+		</table></div>
+		<div class="box"><h3>{{ _("Barcode scanner") }}</h3><p>{{ _("Any USB or Bluetooth scanner that types like a keyboard works. Scan into the Barcode box of the top row. The same product at the same price adds to its row.") }}</p></div>
+		<div class="box"><h3>{{ _("Make it yours") }}</h3><p>{{ _("Click your picture at the top right > My Settings: theme, template, menu style, buttons, language, password and photo. Column widths and hidden columns are saved with the round button above the items.") }}</p></div>
+		<div class="box"><h3>{{ _("Something is missing?") }}</h3><p>{{ _("Your Procurement Profile decides which companies, warehouses, item groups and buttons you see. Ask your administrator to change it.") }}</p></div>
+	</aside>
+{%- elif part == "profile" %}
+	<section>
+		<h3>{{ _("Set up in 5 steps") }}</h3>
+		<ol>
+			{{ step(1, _("Company and users"), _("Choose the default company and add every buyer under Users. Nobody else can open the screen with this profile. Do not give buyers the role Purchase Master Manager: it can edit profiles.")) }}
+			{{ step(2, _("What they may see"), _("Allowed Companies, Warehouses and Item Groups. Empty means: only the default company, all its warehouses, all item groups. Tick one default warehouse per company.")) }}
+			{{ step(3, _("The flow"), _("Bypass Purchase Receipt on: Order > Invoice with Update Stock. Off: Order > Receipt > Invoice.")) }}
+			{{ step(4, _("Price lists"), _("Buying, Sale and MRP lists fill Unit Price, Sale Rate and M.R.P. Prices per piece are converted to the UOM of the row.")) }}
+			{{ step(5, _("Look"), _("Choose the theme, template and menu styles users start with, and whether they may choose their own.")) }}
+		</ol>
+	</section>
+	<aside>
+		<div class="box"><h3>{{ _("Rights") }}</h3><table>
+			{{ row(_("Submit / Cancel / Delete"), _("On top of the role permissions, never instead of them")) }}
+			{{ row(_("Price, Discount and Tax Change"), _("Off: prices come from the order, the last purchase or the price list")) }}
+			{{ row(_("Hide Sale Rate and Profit"), _("On the screen and on the prints of this app")) }}
+			{{ row(_("Without Order / Receipt"), _("Allows a direct receipt or invoice")) }}
+		</table></div>
+		<div class="box"><h3>{{ _("Good to know") }}</h3><p>{{ _("The profile governs only this screen. Users with rights on the standard ERPNext forms can still use those, so limit them with roles and user permissions.") }}</p></div>
+	</aside>
+	<section class="wide box"><h3>{{ _("Prices, taxes and decimals") }}</h3><table>
+		{{ row(_("Last Purchase Prices win"), _("Unit Price and M.R.P come from the last purchase. Sale Rate always comes from its price list")) }}
+		{{ row(_("Update Item Prices on Submit"), _("Receipts and invoices write Sale Rate and M.R.P to the price lists, dated today. A newer price is kept")) }}
+		{{ row(_("Allow GST per Piece"), _("Shows a switch for vendors who round the GST of one piece and multiply it by the pieces")) }}
+		{{ row(_("Post Order Discount to an Account"), _("The order discount becomes a Deduct row in the taxes table instead of Additional Discount")) }}
+		{{ row(_("Post GST / FED to an Account"), _("Each gets a row in the taxes table, included in the rate. The total stays the same, the stock value is lower by the tax. Set accounts per company in Allowed Companies")) }}
+		{{ row(_("Decimals"), _("What is shown, typed and used to round rates. Use 4 to 6 for Rate to match vendor bills closely. Blank leaves it to ERPNext")) }}
+	</table></section>
+{%- else %}
+	<section>
+		<h3>{{ _("White label") }}</h3>
+		<ol>
+			{{ step(1, _("Brand Name"), _("Replaces ProcureAwesome in the menu, the browser tab and on the apps screen.")) }}
+			{{ step(2, _("Brand Logo"), _("A square PNG or SVG with a transparent background looks best. Without a logo the Brand Prefix is shown in a coloured box.")) }}
+			{{ step(3, _("Logo Width"), _("16 to 160 pixels. Use a larger width for a wide logo.")) }}
+			{{ step(4, _("Reload"), _("Users see the new brand after they reload the page.")) }}
+		</ol>
+	</section>
+	<aside>
+		<div class="box"><h3>{{ _("Themes and layout") }}</h3><p>{{ _("The defaults are on each Procurement Profile, tab Look. Users change their own under My Settings; those choices are in the list Procurement User Preference.") }}</p></div>
+		<div class="box"><h3>{{ _("Who changed what") }}</h3><p>{{ _("Every change of a theme or layout is recorded in the Procurement Theme Log with user, profile, old value, new value and time.") }}</p></div>
+		<div class="box"><h3>{{ _("What stays the same") }}</h3><p>{{ _("The app itself is still called procureawesome in bench, in the address and in the names of its settings.") }}</p></div>
+	</aside>
+{%- endif %}
+</div>

@@ -13,7 +13,7 @@
 			<button v-if="doc.docstatus === 1 && profile.allow_cancel && can.cancel" class="pa-btn danger" @click="cancel">{{ __("Cancel") }}</button>
 			<button v-if="doc.docstatus === 2 && can.create" class="pa-btn" @click="amend">{{ __("Amend") }}</button>
 			<span class="pa-grow" />
-			<div class="pa-nav">
+			<div v-if="!hidden.has('arrows')" class="pa-nav">
 				<button :disabled="!nav.first || nav.first === name" :title="__('First')" @click="$emit('open', doctype, nav.first)"><Icon name="first" /></button>
 				<button :disabled="!nav.prev" :title="__('Previous')" @click="$emit('open', doctype, nav.prev)"><Icon name="prev" /></button>
 				<button :disabled="!nav.next" :title="__('Next')" @click="$emit('open', doctype, nav.next)"><Icon name="next" /></button>
@@ -30,7 +30,7 @@
 				<span v-if="doctype === PI" class="pa-chip" :class="doc.update_stock ? 'green' : 'grey'">{{ doc.update_stock ? __("Updates stock") : __("Does not update stock") }}</span>
 				<a v-for="l in links" :key="l.name" href="#" class="pa-linkchip" @click.prevent="$emit('open', l.doctype, l.name)">{{ l.name }}</a>
 				<span class="pa-grow" />
-				<button class="pa-btn primary" @click="$emit('drafts')">{{ __("Draft List") }}</button>
+				<button v-if="!hidden.has('drafts')" class="pa-btn primary" @click="$emit('drafts')">{{ __("Draft List") }}</button>
 			</div>
 
 			<div class="pa-fields">
@@ -102,7 +102,7 @@ import History from "./History.vue";
 import SourcePicker from "./SourcePicker.vue";
 import { DATE_FIELD, PI, PO, PR } from "./config.js";
 import { recalc, TYPED } from "./pricing.js";
-import { alert, call, confirm, fmt, num, print, show, STATUS_COLOR } from "./utils.js";
+import { alert, call, confirm, fmt, hidden, num, print, show, STATUS_COLOR } from "./utils.js";
 
 const props = defineProps({ boot: Object, doctype: String, name: String, seed: Object });
 const emit = defineEmits(["open", "opened", "create", "mapped", "drafts"]);

@@ -11,7 +11,7 @@ export const MENU = [
 	{ label: "Purchase", icon: "cart", items: [{ doctype: PO, page: true }, { doctype: PR, page: true }, { doctype: PI, page: true }] },
 	{ label: "Items and Prices", icon: "box", items: [{ doctype: "Item" }, { doctype: "Item Group" }, { doctype: "Price List" }, { doctype: "Item Price" }, { doctype: "Brand" }, { doctype: "Manufacturer" }] },
 	{ label: "Suppliers", icon: "user", items: [{ doctype: "Supplier" }, { doctype: "Supplier Group" }] },
-	{ label: "Setup", icon: "gear", items: [{ doctype: "Warehouse" }, { doctype: "Procurement Profile" }] },
+	{ label: "Setup", icon: "gear", items: [{ doctype: "Warehouse" }, { doctype: "Procurement Profile" }, { doctype: "ProcureAwesome Settings", label: "White Label" }] },
 ];
 
 // ---------------------------------------------------------------- list columns

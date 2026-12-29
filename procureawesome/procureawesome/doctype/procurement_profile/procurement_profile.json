@@ -61,7 +61,17 @@
   "cb5",
   "po_print_format",
   "pr_print_format",
-  "pi_print_format"
+  "pi_print_format",
+  "look_tab",
+  "look_section",
+  "default_theme",
+  "default_template",
+  "cb10",
+  "default_sidebar",
+  "default_navbar",
+  "allow_look_change",
+  "help_tab",
+  "procurement_profile_help"
  ],
  "fields": [
   {
@@ -418,11 +428,70 @@
    "label": "Purchase Invoice Print Format",
    "options": "Print Format",
    "link_filters": "[[\"Print Format\",\"doc_type\",\"=\",\"Purchase Invoice\"]]"
+  },
+  {
+   "fieldname": "look_tab",
+   "fieldtype": "Tab Break",
+   "label": "Look"
+  },
+  {
+   "fieldname": "look_section",
+   "fieldtype": "Section Break",
+   "label": "Default Look",
+   "description": "What users of this profile see until they choose their own under My Settings."
+  },
+  {
+   "fieldname": "default_theme",
+   "fieldtype": "Select",
+   "label": "Theme",
+   "options": "Default\nOcean Blue\nMidnight Dark\nEmerald Green\nRoyal Purple\nModern Graphite\nWarm Sunrise\nTeal Elegance\nRuby Red\nIndigo Pro\nCopper Luxury\nSlate Professional\nTerracotta\nArctic Blue\nOlive Nature\nRose Pink\nDeep Space\nHigh Contrast\nLow Light\nKhaki Desert\nSaffron\nMint Fresh\nCharcoal Gold",
+   "default": "Default"
+  },
+  {
+   "fieldname": "default_template",
+   "fieldtype": "Select",
+   "label": "Template",
+   "options": "Modern\nClassic\nCompact\nFlat",
+   "default": "Modern"
+  },
+  {
+   "fieldname": "cb10",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "default_sidebar",
+   "fieldtype": "Select",
+   "label": "Sidebar",
+   "options": "Dark\nLight\nColored\nFloating\nIcons Only\nTop Menu",
+   "default": "Dark"
+  },
+  {
+   "fieldname": "default_navbar",
+   "fieldtype": "Select",
+   "label": "Navbar",
+   "options": "Light\nDark\nColored\nGradient",
+   "default": "Light"
+  },
+  {
+   "fieldname": "allow_look_change",
+   "fieldtype": "Check",
+   "label": "Users may choose their own look",
+   "default": "1"
+  },
+  {
+   "fieldname": "help_tab",
+   "fieldtype": "Tab Break",
+   "label": "Help"
+  },
+  {
+   "fieldname": "procurement_profile_help",
+   "fieldtype": "HTML",
+   "label": "Help"
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-29 21:00:00.000000",
+ "modified": "2026-12-29 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "ProcureAwesome",
  "name": "Procurement Profile",

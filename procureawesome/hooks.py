@@ -26,6 +26,10 @@ add_to_apps_screen = [
 after_install = "procureawesome.setup.install.after_install"
 after_migrate = "procureawesome.setup.install.after_migrate"
 
+# white label: the name and logo of ProcureAwesome Settings on the desk
+extend_bootinfo = "procureawesome.account.extend_bootinfo"
+ignore_links_on_delete = ["Procurement User Preference", "Procurement Theme Log"]
+
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
 # 	{

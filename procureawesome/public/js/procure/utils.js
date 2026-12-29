@@ -9,6 +9,8 @@ export const num = (v) => Number(v) || 0;
 
 // Decimals of the Procurement Profile; null = not set there. App.vue fills this in.
 export const decimals = shallowReactive({ qty: null, rate: null, value: null, tax_amount: null, tax_percent: null, discount_percent: null });
+// buttons the user switched off under My Settings; App.vue fills this in
+export const hidden = shallowReactive(new Set());
 // [fewest, most] decimals shown while the profile leaves a kind open
 const OPEN = { qty: [0, 6], rate: [2, 6], value: [2, 2], tax_amount: [2, 2], tax_percent: [2, 4], discount_percent: [2, 4] };
 

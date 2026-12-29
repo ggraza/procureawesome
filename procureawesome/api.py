@@ -12,7 +12,7 @@ from frappe.utils import cint, flt, getdate, nowdate, nowtime
 
 from pypika.terms import Case
 
-from procureawesome import discount, pricing, row_taxes
+from procureawesome import account, discount, pricing, row_taxes
 from procureawesome.items import pricing_for, refresh_sale_rates, stock_map, supplier_gst_per_piece
 from procureawesome.profile import Access, user_profiles
 from procureawesome.setup import install
@@ -41,11 +41,17 @@ def _check_doctype(doctype):
 @frappe.whitelist()
 def get_boot(profile=None):
 	profiles = user_profiles()
+	common = {"brand": account.brand(), "me": account.me(), "look_options": account.options()}
 	if not profiles:
-		return {"profiles": [], "can_create_profile": frappe.has_permission("Procurement Profile", "create")}
+		return {
+			**common, "look": account.look(), "profiles": [],
+			"can_create_profile": frappe.has_permission("Procurement Profile", "create"),
+		}  # fmt: skip
 	access = Access(profile if profile in profiles else profiles[0])
 	doc = access.doc
 	return {
+		**common,
+		"look": account.look(doc),
 		"profiles": profiles,
 		"profile": {
 			"name": doc.name,
@@ -86,7 +92,6 @@ def get_boot(profile=None):
 		"statuses": {
 			dt: [s for s in (frappe.get_meta(dt).get_field("status").options or "").split("\n") if s] for dt in DATE_FIELD
 		},
-		"full_name": frappe.utils.get_fullname(),
 	}
 
 

@@ -1,0 +1,87 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 22:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-29 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "ProcureAwesome",
+ "name": "ProcureAwesome Settings",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "field_order": [
+  "brand_section",
+  "brand_prefix",
+  "brand_name",
+  "cb1",
+  "brand_logo",
+  "logo_width",
+  "help_tab",
+  "procureawesome_settings_help"
+ ],
+ "fields": [
+  {
+   "fieldname": "brand_section",
+   "fieldtype": "Section Break",
+   "label": "White Label",
+   "description": "Your own name and logo instead of ProcureAwesome. Blank = ProcureAwesome."
+  },
+  {
+   "fieldname": "brand_prefix",
+   "fieldtype": "Data",
+   "label": "Brand Prefix",
+   "description": "Short text in the logo box when there is no logo, e.g. RMS",
+   "length": 6
+  },
+  {
+   "fieldname": "brand_name",
+   "fieldtype": "Data",
+   "label": "Brand Name",
+   "description": "Shown in the menu, the browser tab and the apps screen"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "brand_logo",
+   "fieldtype": "Attach Image",
+   "label": "Brand Logo"
+  },
+  {
+   "fieldname": "logo_width",
+   "fieldtype": "Int",
+   "label": "Logo Width",
+   "default": "32",
+   "description": "In pixels, 16 to 160",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "help_tab",
+   "fieldtype": "Tab Break",
+   "label": "Help"
+  },
+  {
+   "fieldname": "procureawesome_settings_help",
+   "fieldtype": "HTML",
+   "label": "Help"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "issingle": 1,
+ "track_changes": 1
+}

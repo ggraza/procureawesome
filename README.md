@@ -57,6 +57,19 @@ Only System Manager and Purchase Master Manager can edit a profile. Do not give 
 The server checks all of this on every call. The profile governs this screen only: a user who also has rights to the standard
 ERPNext forms can still use those, so limit them with role and user permissions if needed.
 
+## Look, white label and guide
+
+- **Theme, template, sidebar and navbar:** 23 themes, 4 templates (Modern, Classic, Compact, Flat), 6 sidebar and 4 navbar styles.
+  The defaults are on the Procurement Profile, tab **Look**. Users choose their own under **My Settings**, unless
+  *Users may choose their own look* is off. Their choice is kept in *Procurement User Preference* and follows them to other devices.
+- **Procurement Theme Log** records every change: user, profile, setting, old value, new value, time.
+- **My Settings** (click the picture at the top right): name, picture, mobile number, password, language, theme, template and menus,
+  top bar and buttons, keyboard shortcuts. It only ever changes the account of the signed-in user.
+- **White label:** *ProcureAwesome Settings* has the brand prefix, name, logo and logo width. They replace ProcureAwesome in the menu,
+  the browser tab and on the apps screen after a reload.
+- **Guide:** in the menu of the screen, and on the **Help** tab of Procurement Profile and ProcureAwesome Settings. All three come from
+  `templates/includes/guide.html`.
+
 ## Keys
 
 | Key | Action |

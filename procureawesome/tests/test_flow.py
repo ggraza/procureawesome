@@ -10,7 +10,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, nowdate
 
-from procureawesome import api, items, pricing
+from procureawesome import account, api, items, pricing
 from procureawesome.setup import install
 
 PO, PR, PI = "Purchase Order", "Purchase Receipt", "Purchase Invoice"
@@ -490,6 +490,65 @@ class TestFlow(IntegrationTestCase):
 		po = self.order(rows=((1, 1, {"selling_rate": 1, "maximum_retail_price": 1}),))["doc"]
 		self.next(PR, po, edit=lambda d: d["items"][0].update(selling_rate=1, maximum_retail_price=1))
 		self.assertEqual((self.price()[0][0], self.price(price_list="PA MRP")[0][0]), (110, 120))
+
+	# ------------------------------------------------------------------ look and account
+	def test_look_and_theme_log(self):
+		log = lambda: frappe.get_all("Procurement Theme Log", {"user": "pa.buyer@example.com"},  # noqa: E731
+			["setting", "old_theme", "new_theme", "procurement_profile"], order_by="creation, setting")  # fmt: skip
+		self.as_admin(default_theme="Emerald Green", default_sidebar="Light")
+		look = api.get_boot(self.profile)["look"]
+		self.assertEqual((look["theme"], look["sidebar"], look["template"]), ("Emerald Green", "Light", "Modern"))
+		start = len(log())
+		look = account.save_look(self.profile, json.dumps({"theme": "Ruby Red", "template": "Compact", "hidden": ["desk", "nonsense"]}))
+		self.assertEqual((look["theme"], look["template"], look["sidebar"], look["hidden"]), ("Ruby Red", "Compact", "Light", ["desk"]))
+		account.save_look(self.profile, json.dumps({"theme": "Ruby Red"}))  # no change, no log
+		new = log()[start:]
+		self.assertEqual({(r.setting, r.old_theme, r.new_theme) for r in new}, {("Theme", "Emerald Green", "Ruby Red"), ("Template", "Modern", "Compact")})
+		self.assertEqual(new[0].procurement_profile, self.profile)
+		self.assertRaises(frappe.ValidationError, account.save_look, self.profile, json.dumps({"theme": "Not a theme"}))
+		self.assertEqual(account.save_look(self.profile, "{}", 1)["theme"], "Emerald Green")
+		self.as_admin(allow_look_change=0)
+		self.assertRaises(frappe.PermissionError, account.save_look, self.profile, json.dumps({"theme": "Saffron"}))
+		self.assertEqual(account.save_look(self.profile, json.dumps({"hidden": ["flow"]}))["hidden"], ["flow"])
+
+	def test_themes_match_the_profile_options(self):
+		themes = Path(frappe.get_app_path("procureawesome", "public", "js", "procure", "themes.js"))
+		script = f"import {{ THEMES }} from 'file://{themes}'; console.log(JSON.stringify(Object.keys(THEMES)))"
+		out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout
+		self.assertEqual(json.loads(out), account.options()["theme"])
+		self.assertEqual(frappe.get_meta("Procurement User Preference").get_field("theme").options.split("\n")[1:], account.options()["theme"])
+
+	def test_own_account_only(self):
+		frappe.set_user("pa.buyer@example.com")
+		self.assertEqual(account.my_account()["first_name"], "Buyer")
+		self.assertEqual(account.save_account("Buyer", last_name="One", mobile_no="03001234567")["full_name"], "Buyer One")
+		self.assertRaises(frappe.ValidationError, account.save_account, "")
+		for url in ("https://example.com/a.png", "/private/files/a.png", "/files/not-uploaded.png"):
+			self.assertRaises(frappe.ValidationError, account.save_account, "Buyer", user_image=url)
+		self.assertRaises(frappe.ValidationError, account.set_language, "xx")
+		from frappe.utils.password import check_password, update_password
+
+		update_password("pa.buyer@example.com", "Old-pass-4711-x")
+		with self.assertRaises(frappe.ValidationError) as wrong:
+			account.change_password("guess", "New-pass-4712-y")
+		self.assertNotIsInstance(wrong.exception, frappe.AuthenticationError)
+		account.change_password("Old-pass-4711-x", "New-pass-4712-y")
+		self.assertEqual(check_password("pa.buyer@example.com", "New-pass-4712-y"), "pa.buyer@example.com")
+
+	def test_white_label_and_guide(self):
+		frappe.set_user("Administrator")
+		doc = frappe.get_doc("ProcureAwesome Settings")
+		doc.update({"brand_prefix": "RMS", "brand_name": "Test Brand", "brand_logo": "", "logo_width": 999})
+		doc.save()
+		self.assertEqual(account.brand(), {"name": "Test Brand", "prefix": "RMS", "logo": "", "width": 160})
+		boot = frappe._dict(app_data=[{"app_name": "procureawesome", "app_title": "ProcureAwesome"}, {"app_name": "erpnext", "app_title": "ERPNext"}])
+		account.extend_bootinfo(boot)
+		self.assertEqual([a["app_title"] for a in boot.app_data], ["Test Brand", "ERPNext"])
+		for part in ("user", "profile", "settings"):
+			self.assertIn("pa-guide", account.guide(part, self.profile))
+		frappe.set_user("pa.buyer@example.com")
+		self.assertIn("pa-guide", account.guide("user", self.profile))
+		self.assertRaises(frappe.PermissionError, account.guide, "settings")
 
 	# ------------------------------------------------------------------ limits
 	def test_profile_limits(self):
