@@ -42,6 +42,11 @@ Only System Manager and Purchase Master Manager can edit a profile. Do not give 
 | Allowed Item Groups | Empty = all. A parent group allows everything under it |
 | **Bypass Purchase Receipt** | **On:** Order → Purchase Invoice with Update Stock. **Off:** Order → Purchase Receipt → Purchase Invoice without Update Stock |
 | Allow Purchase Receipt / Invoice without ... | Direct documents, without a Purchase Order |
+| Show Suppliers Scheduled for Today | The strip above the documents and the card on the dashboard |
+| Row Colours (Look tab) | Item name and row colour when the TP is higher than Last TP, and when GP is minus or below a GP % you set |
+| Show Scan Barcode above the Items | A box where every scan adds the item at once |
+| Show Item Group Loader above the Items | Choosing a group puts its items (and those of the groups under it) in the table |
+| Quantity of Items Loaded by Group | 0 = typed by the user; rows left empty are not saved |
 | Ask Where to Get Items From on New | New receipt or invoice asks first: Purchase Order, Purchase Receipt or empty |
 | Allow Submit / Cancel / Delete Draft | On top of the role permissions |
 | Allow Price, Discount and Tax Change | Off: prices come from the source document, last purchase or price list |
@@ -57,6 +62,16 @@ Only System Manager and Purchase Master Manager can edit a profile. Do not give 
 
 The server checks all of this on every call. The profile governs this screen only: a user who also has rights to the standard
 ERPNext forms can still use those, so limit them with role and user permissions if needed.
+
+## Supplier schedule and item mapping
+
+- **Supplier Schedule:** supplier, company, optional warehouse, and the weekdays on which to order. Suppliers of today are shown above
+  orders, receipts and invoices and on the dashboard: green = a Purchase Order dated today is submitted, orange = it is a draft,
+  red cross = none. Cancelled orders do not count. With a warehouse, only an order for that warehouse counts.
+- **Supplier Item Mapping:** the items of a supplier per company, and optionally per warehouse, cost center and branch. A mapping of the
+  warehouse goes before one of the whole company. *Get Items from Past Purchases* fills it. On a document, **Vendor Products** and
+  Product help offer these items first. Cost center and branch are written on rows that have none (branch only where it is an
+  Accounting Dimension). Items that are not mapped can still be bought.
 
 ## Look, white label and guide
 

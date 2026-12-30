@@ -242,6 +242,38 @@
   },
   {
    "added": 0,
+   "child": 1,
+   "collapsible": 1,
+   "hidden": 0,
+   "icon": "",
+   "indent": 0,
+   "is_default_module": 0,
+   "keep_closed": 0,
+   "label": "Supplier Schedule",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link",
+   "link_to": "Supplier Schedule",
+   "link_type": "DocType"
+  },
+  {
+   "added": 0,
+   "child": 1,
+   "collapsible": 1,
+   "hidden": 0,
+   "icon": "",
+   "indent": 0,
+   "is_default_module": 0,
+   "keep_closed": 0,
+   "label": "Supplier Item Mapping",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link",
+   "link_to": "Supplier Item Mapping",
+   "link_type": "DocType"
+  },
+  {
+   "added": 0,
    "child": 0,
    "collapsible": 1,
    "hidden": 0,
@@ -287,7 +319,7 @@
    "link_type": "DocType"
   }
  ],
- "modified": "2026-12-28 21:00:00.000000",
+ "modified": "2026-12-31 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "ProcureAwesome",
  "name": "ProcureAwesome",

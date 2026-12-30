@@ -1,5 +1,6 @@
 <template>
 	<div class="pa-gridbar">
+		<slot name="first" />
 		<button v-if="editable" class="pa-btn primary" @click="$emit('help')">{{ __("Product help") }} <kbd>F4</kbd></button>
 		<slot />
 		<span class="pa-grow" />
@@ -20,7 +21,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				<tr v-for="(row, i) in lines" :key="row._key || row.name" :class="{ entry: row === entry, over: over === i, bad: row._bad }" :data-line="i" @click="$emit('focus-row', row)"
+				<tr v-for="(row, i) in lines" :key="row._key || row.name" :class="{ entry: row === entry, over: over === i, bad: row._bad, tint: tint(row), painted: tint(row) && tint(row).painted }" :style="tint(row) && tint(row).style" :title="why(row)" :data-line="i" @click="$emit('focus-row', row)"
 					@dragover.prevent="dragging !== null && row !== entry && (over = i)" @drop.prevent="drop(row)">
 					<td class="sr">
 						<template v-if="row !== entry">
@@ -51,6 +52,11 @@
 		</table>
 	</div>
 
+	<p v-if="marked.tp || marked.gp" class="pa-legend">
+		<span v-if="marked.gp"><i :style="swatch.gp" />{{ gp_text }}: <b>{{ marked.gp }}</b></span>
+		<span v-if="marked.tp"><i :style="swatch.tp" />{{ __("TP increased") }}: <b>{{ marked.tp }}</b></span>
+	</p>
+
 	<ColumnsDialog v-if="choosing" :cols="cols" @close="choosing = false" />
 </template>
 <script setup>
@@ -60,9 +66,10 @@ import ColumnsDialog from "./ColumnsDialog.vue";
 import NumInput from "./NumInput.vue";
 import { GRID_COLUMNS } from "./config.js";
 import { use_columns } from "./columns.js";
+import { text_on } from "./themes.js";
 import { hidden as off, num, show } from "./utils.js";
 
-const props = defineProps({ profile: String, rows: Array, entry: Object, editable: Boolean, allow_price: Boolean, allow_sale: Boolean, hide_profit: Boolean, warehouses: Array, stock: Object, default_warehouse: String });
+const props = defineProps({ profile: String, rows: Array, entry: Object, editable: Boolean, allow_price: Boolean, allow_sale: Boolean, hide_profit: Boolean, colors: Object, warehouses: Array, stock: Object, default_warehouse: String });
 const emit = defineEmits(["change", "add", "remove", "scan", "help", "focus-row", "move", "uoms", "bulk"]);
 const box = ref(null);
 const scan = ref(null);
@@ -94,12 +101,44 @@ const cell_class = (c, row) => ({
 	r: ["num", "stock", "gross"].includes(c.type),
 	ro: !can_edit(c, row) && !(row === props.entry && (c.type === "barcode" || c.type === "name")),
 	strong: c.strong,
+	name: c.type === "name",
 	neg: c.signed && num(row[c.f]) < 0,
 });
 function fmt_sum(c) {
 	const sum = props.rows.reduce((t, r) => t + (c.type === "gross" ? gross(r) : num(r[c.f])), 0);
 	return show(c.k, flt(sum, 6));
 }
+
+// ------------------------------------------------------------- colours of a higher TP and a low GP
+const tp_up = (row) => !!props.colors && num(row.rate) > 0 && num(row.last_purchase_rate) > 0 && num(row.buying_difference) < 0;
+// without a sale rate the profit is not known
+const low_gp = (row) => !!props.colors && !props.hide_profit && num(row.rate) > 0 && num(row.selling_rate) > 0 && num(row.gross_profit_percentage) < props.colors.gp.below;
+function paint({ name, row }) {
+	if (!name && !row) return null;
+	const style = { "--tint-name": name || "inherit" };
+	if (row) {
+		// the row has its own background, so in every theme it needs its own text colour too
+		const light = text_on(row) !== "#ffffff";
+		Object.assign(style, {
+			"--tint": row, "--tint-ink": light ? "#23283a" : "#ffffff", "--bad-ink": light ? "#a3142c" : "#ffc2ca",
+			"--focus": `color-mix(in srgb, ${row} 45%, ${light ? "#ffffff" : "#000000"})`, "color-scheme": light ? "light" : "dark",
+		});
+	}
+	return { style, painted: !!row };
+}
+const tints = computed(() => (props.colors ? { tp: paint(props.colors.tp), gp: paint(props.colors.gp) } : {}));
+const tint = (row) => (low_gp(row) && tints.value.gp) || (tp_up(row) && tints.value.tp) || null;
+const gp_text = computed(() => (props.colors && props.colors.gp.below ? __("GP under {0}%", [props.colors.gp.below]) : __("GP is minus")));
+const why = (row) =>
+	[
+		tp_up(row) && __("TP increased from {0} to {1}", [show("rate", row.last_purchase_rate), show("rate", row.rate)]),
+		low_gp(row) && `${gp_text.value}: ${show("discount_percent", row.gross_profit_percentage)}% (${show("rate", row.gross_profit_amount)})`,
+	].filter(Boolean).join("\n") || null;
+const marked = computed(() => ({ tp: props.rows.filter(tp_up).length, gp: props.rows.filter(low_gp).length }));
+const swatch = computed(() => {
+	const of = (c) => ({ background: c.row || c.name || "transparent", borderColor: c.name || "currentColor" });
+	return props.colors ? { tp: of(props.colors.tp), gp: of(props.colors.gp) } : {};
+});
 
 // ------------------------------------------------------------- keyboard
 const inputs = (tr) => [...tr.querySelectorAll("[data-edit]")];

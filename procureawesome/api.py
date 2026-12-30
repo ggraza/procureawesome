@@ -5,6 +5,8 @@ Role permissions, user permissions and all ERPNext validations stay in force: do
 saved through the normal ORM, never with ignore_permissions.
 """
 
+import re
+
 import frappe
 from frappe import _
 from frappe.query_builder.functions import Count, Sum
@@ -12,8 +14,8 @@ from frappe.utils import cint, flt, getdate, nowdate, nowtime
 
 from pypika.terms import Case
 
-from procureawesome import account, discount, grid, pricing, row_taxes
-from procureawesome.items import pricing_for, refresh_sale_rates, stock_map, supplier_gst_per_piece
+from procureawesome import account, discount, grid, pricing, row_taxes, schedule
+from procureawesome.items import latest_barcodes, pricing_for, refresh_sale_rates, stock_map, supplier_gst_per_piece
 from procureawesome.profile import Access, user_profiles
 from procureawesome.setup import install
 
@@ -61,9 +63,11 @@ def get_boot(profile=None):
 				for f in (
 					"company", "supplier", "bypass_purchase_receipt", "allow_direct_receipt", "allow_direct_invoice",
 					"allow_submit", "allow_cancel", "allow_delete", "allow_price_change", "hide_profit", "letter_head", "update_item_prices",
-					"allow_gst_per_piece", "ask_source_on_new",
+					"allow_gst_per_piece", "ask_source_on_new", "show_supplier_schedule",
+					"show_scan_barcode", "show_item_group_loader", "item_group_qty",
 				)
 			},
+			"row_colors": _row_colors(doc),
 			"print_formats": {PO: doc.po_print_format, PR: doc.pr_print_format, PI: doc.pi_print_format},
 		},
 		"companies": [
@@ -93,6 +97,21 @@ def get_boot(profile=None):
 		"statuses": {
 			dt: [s for s in (frappe.get_meta(dt).get_field("status").options or "").split("\n") if s] for dt in DATE_FIELD
 		},
+	}
+
+
+def _row_colors(profile):
+	"""Colours of rows with a higher TP or a low GP, or None."""
+	if not profile.color_rows:
+		return None
+
+	def color(field):
+		value = (profile.get(field) or "").strip()
+		return value.lower() if re.fullmatch(r"#[0-9a-fA-F]{6}", value) else None
+
+	return {
+		"tp": {"name": color("tp_up_name_color"), "row": color("tp_up_row_color")},
+		"gp": {"name": color("low_gp_name_color"), "row": color("low_gp_row_color"), "below": flt(profile.low_gp_percent)},
 	}
 
 
@@ -131,7 +150,7 @@ def _conditions(doctype, filters):
 		if not value:
 			continue
 		if field in ("name", "supplier_name", "company", "remarks", "owner", "bill_no", "supplier_delivery_note", "set_warehouse"):
-			out.append([field, "like", f"%{value}%"])
+			out += [[field, "like", f"%{word}%"] for word in value.split()]  # every word, in any order
 		elif field in (date_field, "schedule_date"):
 			out.append([field, "=", getdate(value)])
 		elif field == "creation":
@@ -162,8 +181,8 @@ def list_docs(profile, doctype, filters=None, start=0, page_length=50, sort_by="
 
 	def narrowed(fields):
 		query = _base_query(access, doctype, fields, conditions)
-		if txt:
-			like = f"%{txt}%"
+		for word in txt.split():
+			like = f"%{word}%"
 			either = table.name.like(like) | table.supplier_name.like(like)
 			for field in ("remarks", "bill_no", "supplier_delivery_note"):
 				if frappe.get_meta(doctype).has_field(field):
@@ -321,7 +340,9 @@ def _pack(access, doc):
 		pricing.adopt_plain_row(row)
 		modes.append(pricing.infer_modes(row))
 	data = doc.as_dict(convert_dates_to_str=True)
+	barcodes = latest_barcodes([(r.item_code, r.uom) for r in doc.items])
 	for row, mode in zip(data["items"], modes, strict=True):
+		row["barcode"] = row.get("barcode") or barcodes.get((row["item_code"], row["uom"]))  # orders and invoices have no such field
 		row["_modes"] = mode
 		if access.hide_profit:
 			for field in ("selling_rate", "gross_profit_amount", "gross_profit_percentage"):
@@ -580,6 +601,8 @@ def _set_defaults(access, doc, before):
 	if flt(doc.discount_amount) or flt(doc.additional_discount_percentage):
 		doc.apply_discount_on = doc.apply_discount_on or "Grand Total"
 
+	schedule.set_dimensions(access, doc)
+
 	date_field = DATE_FIELD[doc.doctype]
 	doc.set(date_field, doc.get(date_field) or nowdate())
 	if doc.doctype == PO:
@@ -702,8 +725,8 @@ def pending_sources(profile, target, supplier=None, txt="", source=None):
 			["name", DATE_FIELD[source], "supplier", "supplier_name", "company", "currency", "grand_total", "status"],
 			conditions,
 		)  # fmt: skip
-		if txt:
-			query = query.where(table.name.like(f"%{txt}%") | table.supplier_name.like(f"%{txt}%"))
+		for word in (txt or "").split():
+			query = query.where(table.name.like(f"%{word}%") | table.supplier_name.like(f"%{word}%"))
 		for r in query.orderby(table.creation, order=frappe.qb.desc).limit(100).run(as_dict=True):
 			r.doctype, r.date = source, r.pop(DATE_FIELD[source])
 			out.append(r)

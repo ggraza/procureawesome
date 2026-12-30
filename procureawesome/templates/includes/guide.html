@@ -21,7 +21,7 @@
 	<section>
 		<h3>{{ _("The everyday flow") }}</h3>
 		<ol>
-			{{ step(1, _("Make a Purchase Order"), _("Purchase Order > +. Choose the vendor, then scan or search a product. Enter moves to the next field, and on the last field the row is added.")) }}
+			{{ step(1, _("Make a Purchase Order"), _("Purchase Order > +. Choose the vendor: type any words of the name in any order, a phone number, tax ID, group or city. Then scan or search a product. Enter moves to the next field, and on the last field the row is added.")) }}
 			{{ step(2, _("Type prices and taxes as on the bill"), _("Type the % or the amount; the other one follows. Apply Tax / Discount sets GST, advance tax and special discount on all items at once.")) }}
 			{%- if p.allow_gst_per_piece %}
 			{{ step(3, _("GST per Piece, for some vendors"), _("Switch it on when the vendor rounds the GST of one piece and multiplies it. The next bill of that vendor starts with the same setting.")) }}
@@ -51,7 +51,16 @@ Net TP       = ({{ _("After Disc") }} + GST + Adv Tax
 			{{ key("F4", _("Product help: Enter selects, type the Qty, Ctrl + Enter adds all")) }}
 			{{ key("Ctrl + S", _("Save")) }}
 		</table></div>
-		<div class="box"><h3>{{ _("Barcode scanner") }}</h3><p>{{ _("Any USB or Bluetooth scanner that types like a keyboard works. Scan into the Barcode box of the top row. The same product at the same price adds to its row.") }}</p></div>
+		{%- if p.show_supplier_schedule or not p %}
+		<div class="box"><h3>{{ _("Suppliers scheduled today") }}</h3><p>{{ _("Above every list and document. Green: the order is submitted. Orange: it is still a draft. Red cross: no order yet; click the supplier to start one. Vendor Products above the items opens the products of that vendor with their usual quantity.") }}</p></div>
+		{%- endif %}
+		{%- if p.color_rows or not p %}
+		<div class="box"><h3>{{ _("Coloured rows") }}</h3><p>{{ _("A row changes colour when the TP is higher than Last TP (TP Diff is minus), or when GP is minus or under the limit of the profile. Point at the row to see why.") }}</p></div>
+		{%- endif %}
+		{%- if p.show_item_group_loader or not p %}
+		<div class="box"><h3>{{ _("Load an item group") }}</h3><p>{{ _("Above the items: type any words of the group in any order, choose it, and all its items come into the table. Type the quantities you want; rows left without a quantity are not saved.") }}</p></div>
+		{%- endif %}
+		<div class="box"><h3>{{ _("Barcode scanner") }}</h3><p>{{ _("Any USB or Bluetooth scanner that types like a keyboard works. Scan into Scan Barcode above the items: every scan adds one at once. Or scan into the Barcode box of the top row to type the quantity first. The same product at the same price adds to its row. On a phone, the camera button scans too.") }}</p></div>
 		<div class="box"><h3>{{ _("Make it yours") }}</h3><p>{{ _("Click your picture at the top right > My Settings: theme, template, menu style, buttons, language, password and photo. Drag the headings of the items or of a list to move columns. Arrange columns hides them or makes them sticky, so they stay in view while you scroll. Your layout is saved by itself.") }}</p></div>
 		<div class="box"><h3>{{ _("Something is missing?") }}</h3><p>{{ _("Your Procurement Profile decides which companies, warehouses, item groups and buttons you see. Ask your administrator to change it.") }}</p></div>
 	</aside>
@@ -72,6 +81,8 @@ Net TP       = ({{ _("After Disc") }} + GST + Adv Tax
 			{{ row(_("Price, Discount and Tax Change"), _("Off: prices come from the order, the last purchase or the price list")) }}
 			{{ row(_("Hide Sale Rate and Profit"), _("On the screen and on the prints of this app")) }}
 			{{ row(_("Without Order / Receipt"), _("Allows a direct receipt or invoice")) }}
+			{{ row(_("Row Colours (Look tab)"), _("Colours of the item name and the row when the TP increased or GP is low, and the GP % below which it counts as low")) }}
+			{{ row(_("Scheduled for Today"), _("Shows the suppliers of Supplier Schedule for this weekday, with the state of today's order")) }}
 			{{ row(_("Ask on New"), _("New receipt or invoice asks: from an order, from a receipt, or empty")) }}
 		</table></div>
 		<div class="box"><h3>{{ _("Good to know") }}</h3><p>{{ _("The profile governs only this screen. Users with rights on the standard ERPNext forms can still use those, so limit them with roles and user permissions.") }}</p></div>

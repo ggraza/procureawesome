@@ -1,3 +1,5 @@
+import re
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -10,6 +12,7 @@ class ProcurementProfile(Document):
 		self.validate_users()
 		self.validate_accounts()
 		self.validate_columns()
+		self.validate_colors()
 
 	def on_update(self):
 		self.add_gst_per_piece_field()
@@ -59,6 +62,11 @@ class ProcurementProfile(Document):
 		from procureawesome.grid import validate_profile
 
 		validate_profile(self)
+
+	def validate_colors(self):
+		for field in ("tp_up_name_color", "tp_up_row_color", "low_gp_name_color", "low_gp_row_color"):
+			if self.get(field) and not re.fullmatch(r"#[0-9a-fA-F]{6}", self.get(field)):
+				frappe.throw(_("{0} must be a colour like #FDE9C4.").format(_(self.meta.get_label(field))))
 
 	def validate_users(self):
 		users = [d.user for d in self.users]

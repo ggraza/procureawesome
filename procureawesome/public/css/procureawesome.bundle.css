@@ -245,11 +245,11 @@ select.pa-input { padding-right: 4px; }
 	.pa-modal.pa-settings { flex-direction: column; height: 90vh; } .pa-settings aside { width: auto; display: flex; padding: 8px; gap: 4px; overflow-x: auto; } .pa-settings aside h4 { display: none; } .pa-settings aside button { width: auto; white-space: nowrap; margin: 0; } .pa-settings .two, .pa-switches { grid-template-columns: 1fr; } .pa-settings .who { flex-wrap: wrap; } .pa-userbtn b, .pa-userbtn > .pa-icon { display: none; } .pa-app.s-floating .pa-side { margin: 0; border-radius: 0; } .pa-top { gap: 6px; padding: 6px 8px; } .pa-top .hide-s { display: none; }
 }
 .pa-plain .qty { width: 96px; } .pa-plain .qty .pa-input { text-align: right; }
-.pa-picktools { display: flex; gap: 8px; } .pa-picktools select { flex: 0 0 230px; }
+.pa-picktools { display: flex; gap: 8px; } .pa-picktools .group { flex: 0 0 260px; }
 .pa-plain th .sort { display: block; width: 100%; border: 0; background: none; padding: 0 0 5px; color: inherit; font-weight: 600; text-align: inherit; white-space: nowrap; } .pa-plain th .sort:hover { color: var(--link); } .pa-plain th .pa-input { height: 28px; font-weight: 400; } .pa-plain th.r .pa-input { text-align: right; }
 .pa-plain th { vertical-align: top; } .pa-plain th.tick { width: 26px; } .pa-plain th.item_name { width: 26%; } .pa-plain th.uom { width: 84px; } .pa-plain th.actual_qty { width: 112px; }
 .pa-picktools + .pa-plain thead th { position: sticky; top: -14px; z-index: 2; background: var(--card); }
-@media (max-width: 700px) { .pa-picktools { flex-wrap: wrap; } .pa-picktools select { flex: 1; } }
+@media (max-width: 700px) { .pa-picktools { flex-wrap: wrap; } .pa-picktools .group { flex: 1; } }
 .pa-between { display: inline-flex; align-items: center; gap: 12px; }
 .pa-app .pa-datehead { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; color: inherit; padding: 11px 12px; border: 1px solid var(--line); } .pa-datehead b { flex: 1; font-weight: 600; } .pa-datehead .caret { transition: transform .15s; transform: rotate(180deg); } .pa-datehead .caret.shut { transform: none; }
 .pa-menu button.bad { color: var(--bad-ink); border-top: 1px solid var(--line); }
@@ -262,3 +262,33 @@ select.pa-input { padding-right: 4px; }
 .pa-collist .head { color: var(--soft); font-size: 12px; } .pa-collist .head b:first-child { flex: 1; font-weight: 600; } .pa-collist .head b { font-weight: 600; } .pa-collist .sticky { width: 62px; text-align: center; } .pa-collist .arrows { width: 62px; text-align: center; }
 /* sticky columns: above the cells that scroll, below the number and action columns */
 .pa-grid td.pin, .pa-list td.pin { position: sticky; z-index: 1; } .pa-grid tr.entry td.pin { z-index: 2; } .pa-grid th.pin { z-index: 5; } .pa-grid tfoot td.pin, .pa-list th.pin { z-index: 4; } .pa-grid th.sr, .pa-grid th.act { z-index: 6; } .pa-grid td.pin, .pa-list td.pin, .pa-list th.pin { border-right: 1px solid var(--line2); }
+
+/* ------------------------------------------------------------------ suppliers scheduled today */
+.pa-app .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pa-due { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; border-radius: 16px; padding: 3px 11px 3px 4px; color: var(--ink); white-space: nowrap; font-size: 12.5px; } .pa-due i { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; flex: none; } .pa-due i .pa-icon { width: 12px; height: 12px; stroke-width: 3; } .pa-due small { color: inherit; opacity: .8; }
+.pa-due.created { background: var(--ok-bg); } .pa-due.created i, .pa-dueboard .bar .created { background: #0b7d58; } .pa-due.draft { background: var(--warn-bg); } .pa-due.draft i, .pa-dueboard .bar .draft { background: #c86a00; } .pa-due.pending { background: var(--bad-bg); } .pa-due.pending i, .pa-dueboard .bar .pending { background: #c9303f; }
+button.pa-due:hover, button.pa-due:focus-visible { border-color: var(--line2); }
+.pa-app .pa-duestrip { padding: 0; } .pa-duestrip .head { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; color: inherit; padding: 9px 14px; text-align: left; } .pa-duestrip .head b { font-weight: 600; } .pa-duestrip .day { color: var(--soft); flex: 1; } .pa-duestrip .n { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; } .pa-duestrip .n .pa-icon { width: 14px; height: 14px; stroke-width: 3; } .pa-duestrip .n.created { color: var(--ok-ink); } .pa-duestrip .n.draft { color: var(--warn-ink); } .pa-duestrip .n.pending { color: var(--bad-ink); } .pa-duestrip .caret { transition: transform .15s; transform: rotate(180deg); } .pa-duestrip .caret.shut { transform: none; }
+.pa-duestrip .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 11px; max-height: 108px; overflow: auto; }
+.pa-dueboard .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; } .pa-dueboard h3 { font-size: 16px; font-weight: 600; margin: 0; } .pa-dueboard h3 small { font-size: 13px; font-weight: 400; color: var(--soft); }
+.pa-dueboard .counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; } .pa-dueboard .counts button { border: 1px solid var(--line); border-radius: var(--rc); background: var(--card); color: var(--ink); padding: 9px 12px; text-align: left; } .pa-dueboard .counts button.on { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); } .pa-dueboard .counts b { display: block; font-size: 24px; font-weight: 600; line-height: 1.2; } .pa-dueboard .counts .created b { color: var(--ok-ink); } .pa-dueboard .counts .draft b { color: var(--warn-ink); } .pa-dueboard .counts .pending b { color: var(--bad-ink); }
+.pa-dueboard .bar { display: flex; gap: 2px; height: 7px; margin: 10px 0; border-radius: 4px; overflow: hidden; } .pa-dueboard tbody tr { cursor: pointer; } .pa-only { display: inline-flex; align-items: center; gap: 7px; margin: 9px 0 0; font-weight: 400; }
+@media (max-width: 700px) {
+	.pa-duestrip .chips { flex-wrap: nowrap; overflow-x: auto; } .pa-dueboard .counts { gap: 6px; } .pa-dueboard .counts button { padding: 7px 8px; } .pa-dueboard .counts b { font-size: 20px; } .pa-dueboard .counts span { font-size: 11.5px; } .pa-dueboard { overflow-x: auto; }
+}
+@media (max-width: 700px) {
+	.pa-page:has(.pa-dueboard) { display: flex; flex-direction: column; } .pa-page > .pa-dueboard, .pa-page > * > .pa-dueboard { order: -1; }
+	.pa-page > *:has(> .pa-dueboard) { display: flex; flex-direction: column; } .pa-duestrip .head b { white-space: nowrap; } .pa-duestrip .head { gap: 8px; } .pa-duestrip .day { overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* ------------------------------------------------------------------ scan box and item group */
+.pa-gridbar { flex-wrap: wrap; } .pa-quickadd { display: flex; gap: 8px; } .pa-quickadd .group { width: 260px; }
+.pa-scanbox { position: relative; width: 230px; } .pa-scanbox > .pa-icon { position: absolute; left: 9px; top: 8px; width: 16px; height: 16px; color: var(--soft); pointer-events: none; } .pa-scanbox .pa-input { padding-left: 33px; } .pa-scanbox button { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 38px; border: 0; background: none; color: var(--link); } .pa-scanbox button ~ .pa-input, .pa-scanbox:has(button) .pa-input { padding-right: 40px; }
+@media (max-width: 700px) { .pa-quickadd { width: 100%; } .pa-quickadd > * { flex: 1 1 0; width: auto; min-width: 0; } .pa-quickadd .group { width: auto; } }
+.pa-quickadd .pa-lookup-list, .pa-picktools .pa-lookup-list { min-width: 300px; max-height: 340px; } .pa-picktools .pa-lookup-list { right: 0; left: auto; width: 100%; } .pa-modal-body:has(.pa-picktools) { min-height: 420px; }
+@media (max-width: 700px) { .pa-quickadd .pa-lookup-list { left: auto; } }
+
+/* ------------------------------------------------------------------ coloured rows: higher TP, low GP */
+.pa-grid tr.painted.painted td:not(.sr):not(.act) { background: var(--tint); color: var(--tint-ink); border-color: color-mix(in srgb, var(--tint-ink) 18%, var(--tint)); } .pa-grid tr.painted.painted td.neg:not(.sr):not(.act) { color: var(--bad-ink); font-weight: 600; }
+.pa-grid tr.tint.tint td.name:not(.sr):not(.act), .pa-grid tr.tint td.name .link { color: var(--tint-name); font-weight: 600; }
+.pa-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 7px 0 0; font-size: 12px; } .pa-legend i { display: inline-block; width: 13px; height: 13px; border: 2px solid; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }

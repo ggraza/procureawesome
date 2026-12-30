@@ -2,9 +2,10 @@
 	<Modal :title="__('Product help')" :width="1120" @close="$emit('close')">
 		<div class="pa-picktools">
 			<input ref="search" v-model="txt" class="pa-input" data-autofocus :placeholder="__('Name, code or barcode, any order of words')" @input="later" @focus="last = $event.target" @keydown="on_key" />
-			<select v-model="group" class="pa-input" :aria-label="__('Item Group')" @change="load()"><option value="">{{ __("All item groups") }}</option><option v-for="g in groups" :key="g.name" :value="g.name">{{ "\u00a0\u00a0".repeat(g.level) + g.name }}</option></select>
+			<GroupLookup class="group" :profile="profile" :model-value="group" :placeholder="__('All item groups')" @pick="(name) => ((group = name || ''), load())" />
 			<button class="pa-btn" :disabled="!filtered" @click="clear">{{ __("Clear") }}</button>
 		</div>
+		<label v-if="mine.length" class="pa-only"><input v-model="only" type="checkbox" @change="load()" />{{ __("Only products of this vendor ({0})", [mine.length]) }}</label>
 		<table class="pa-plain">
 			<thead><tr><th class="tick" />
 				<th v-for="c in COLUMNS" :key="c.f" :class="[c.f, { r: c.right }]" :aria-sort="sort.by === c.f ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none'">
@@ -33,16 +34,17 @@
 </template>
 <script setup>
 import { computed, nextTick, reactive, ref, shallowRef } from "vue";
+import GroupLookup from "./GroupLookup.vue";
 import Modal from "./Modal.vue";
 import NumInput from "./NumInput.vue";
 import { call, num, remember, show } from "./utils.js";
-const props = defineProps({ profile: String, warehouse: String });
+const props = defineProps({ profile: String, warehouse: String, supplier: String, company: String, mine: { type: Array, default: () => [] }, fill: { type: Array, default: () => [] } });
 const emit = defineEmits(["close", "pick"]);
 const txt = ref("");
 const rows = shallowRef(null);
 const at = ref(0);
 const more = ref(false);
-const picked = reactive(new Map()); // item: qty; stays while searching for the next product
+const picked = reactive(new Map(props.fill.map((d) => [d.item_code, num(d.qty)]))); // item: qty; stays while searching for the next product
 const total = computed(() => flt([...picked.values()].reduce((a, b) => a + b, 0), 6));
 const search = ref(null);
 let last = null; // the search box used last: Enter in Qty goes back there
@@ -52,10 +54,9 @@ const COLUMNS = [
 ];
 const columns = reactive({});
 const group = ref("");
-const groups = shallowRef([]);
+const only = ref(props.mine.length > 0); // products mapped to the vendor
 const sort = reactive(remember("pick_sort") || { by: "name", order: "asc" });
 const filtered = computed(() => !!(txt.value || group.value || Object.values(columns).some(Boolean)));
-call("items.item_groups", { profile: props.profile }).then((r) => (groups.value = r));
 function sort_on(f) {
 	sort.order = sort.by === f && sort.order === "asc" ? "desc" : "asc";
 	sort.by = f;
@@ -73,7 +74,7 @@ let timer, seq = 0;
 async function load(start = 0) {
 	const mine = ++seq;
 	const r = await call("items.search_items", { profile: props.profile, txt: txt.value, warehouse: props.warehouse, start,
-		item_group: group.value, columns: { ...columns }, sort_by: sort.by, sort_order: sort.order,
+		...(only.value ? { supplier: props.supplier, company: props.company } : {}), item_group: group.value, columns: { ...columns }, sort_by: sort.by, sort_order: sort.order,
 	});
 	if (mine !== seq) return;
 	rows.value = start ? rows.value.concat(r) : r;

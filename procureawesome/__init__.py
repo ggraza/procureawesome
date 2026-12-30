@@ -1,4 +1,4 @@
-__version__ = "1.11.1"
+__version__ = "1.15.0"
 
 
 def check_app_permission():

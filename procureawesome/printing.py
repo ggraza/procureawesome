@@ -9,6 +9,7 @@ from frappe import _
 from frappe.utils import cint, flt, format_date, get_number_format_info, getdate, now_datetime
 
 from procureawesome import pricing
+from procureawesome.items import latest_barcodes
 from procureawesome.profile import Access, user_profiles
 
 PO, PR, PI = "Purchase Order", "Purchase Receipt", "Purchase Invoice"
@@ -259,7 +260,7 @@ def _rows(doc, wanted):
 		row.packing = flt(row.conversion_factor) or 1
 		row.gross = flt(row.after_discount_amount) + flt(row.gst_amount) + flt(row.advance_tax_amount)
 		row.fc_rate = row.rate if doc.currency != frappe.get_cached_value("Company", doc.company, "default_currency") else 0
-		row.barcode = row.barcode or frappe.db.get_value("Item Barcode", {"parent": row.item_code}, "barcode", order_by="idx")
+		row.barcode = row.barcode or latest_barcodes([(row.item_code, row.uom)]).get((row.item_code, row.uom))
 		if "sys_qty" in wanted:
 			row.sys_qty = _stock_before(doc, row)
 		if "current_stock" in wanted:

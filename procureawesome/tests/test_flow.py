@@ -10,7 +10,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, nowdate
 
-from procureawesome import account, api, grid, items, pricing
+from procureawesome import account, api, grid, items, pricing, schedule
 from procureawesome.setup import install
 
 PO, PR, PI = "Purchase Order", "Purchase Receipt", "Purchase Invoice"
@@ -498,6 +498,159 @@ class TestFlow(IntegrationTestCase):
 		po = self.order(rows=((1, 1, {"selling_rate": 1, "maximum_retail_price": 1}),))["doc"]
 		self.next(PR, po, edit=lambda d: d["items"][0].update(selling_rate=1, maximum_retail_price=1))
 		self.assertEqual((self.price()[0][0], self.price(price_list="PA MRP")[0][0]), (110, 120))
+
+	# ------------------------------------------------------------------ schedule and item mapping
+	def plan(self, supplier="PA Vendor", **values):
+		frappe.set_user("Administrator")
+		day = schedule.DAYS[frappe.utils.getdate(nowdate()).weekday()]
+		doc = frappe.get_doc({"doctype": "Supplier Schedule", "supplier": supplier, "company": CO, day: 1, **values}).insert()
+		frappe.set_user("pa.buyer@example.com")
+		return doc
+
+	def due(self):
+		return {(r.supplier, r.warehouse): r.status for r in schedule.today(self.profile)["rows"]}
+
+	def test_schedule_of_today(self):
+		frappe.db.delete("Supplier Schedule")
+		# orders of the other tests are dated today as well
+		frappe.db.set_value(PO, {"company": CO}, "transaction_date", add_days(nowdate(), -30))
+		self.plan()
+		self.plan("PA Vendor 2")
+		self.assertEqual(self.due(), {("PA Vendor", None): "pending", ("PA Vendor 2", None): "pending"})
+		draft = self.order(submit=0)["doc"]
+		self.assertEqual(self.due()[("PA Vendor", None)], "draft")
+		self.assertEqual(schedule.today(self.profile)["rows"][0].supplier, "PA Vendor 2")  # what is left to do comes first
+		done = api.save_doc(self.profile, frappe.as_json(draft), 1)["doc"]
+		row = next(r for r in schedule.today(self.profile)["rows"] if r.supplier == "PA Vendor")
+		self.assertEqual((row.status, row.orders, row.total), ("created", [done["name"]], done["grand_total"]))
+		self.order(submit=0)  # one more draft: still ordered
+		self.assertEqual(self.due()[("PA Vendor", None)], "created")
+		frappe.db.set_value(PO, {"supplier": "PA Vendor", "docstatus": 0}, "transaction_date", add_days(nowdate(), -1))
+		api.cancel_doc(self.profile, PO, done["name"])
+		self.assertEqual(self.due()[("PA Vendor", None)], "pending")
+
+		self.as_admin(show_supplier_schedule=0)
+		self.assertEqual(self.due(), {})
+
+	def test_schedule_per_warehouse_and_day(self):
+		frappe.db.delete("Supplier Schedule")
+		frappe.db.set_value(PO, {"company": CO}, "transaction_date", add_days(nowdate(), -30))
+		self.plan(warehouse=self.wh)
+		self.plan(warehouse=self.wh2)
+		self.assertRaises(frappe.ValidationError, self.plan, warehouse=self.wh)  # there already
+		self.assertEqual(self.due(), {("PA Vendor", self.wh): "pending"})  # the other one is not in the profile
+		frappe.set_user("Administrator")
+		doc = frappe.get_doc("Procurement Profile", self.profile)
+		doc.append("warehouses", {"warehouse": self.wh2})
+		doc.save()
+		frappe.set_user("pa.buyer@example.com")
+		self.order(set_warehouse=self.wh2)
+		self.assertEqual(self.due(), {("PA Vendor", self.wh): "pending", ("PA Vendor", self.wh2): "created"})
+
+		frappe.db.delete("Supplier Schedule")
+		tomorrow = schedule.DAYS[(frappe.utils.getdate(nowdate()).weekday() + 1) % 7]
+		today = schedule.DAYS[frappe.utils.getdate(nowdate()).weekday()]
+		other = self.plan(**{today: 0, tomorrow: 1})
+		self.assertEqual((self.due(), other.days), ({}, tomorrow[:3].title()))
+		self.assertRaises(frappe.ValidationError, self.plan, "PA Vendor 2", **{today: 0})
+		self.assertRaises(frappe.PermissionError, schedule.today, "No such profile")
+
+	def test_item_mapping(self):
+		frappe.db.delete("Supplier Item Mapping")
+		frappe.set_user("Administrator")
+		root = frappe.db.get_value("Cost Center", {"company": CO, "is_group": 1})
+		cc = [make("Cost Center", f"PA CC {n} - PATS", cost_center_name=f"PA CC {n}", company=CO, parent_cost_center=root) for n in (1, 2)]
+
+		def add(rows, **values):
+			return frappe.get_doc({"doctype": "Supplier Item Mapping", "supplier": "PA Vendor", "company": CO,
+				"items": [{"item_code": code, "qty": qty} for code, qty in rows], **values}).insert()  # fmt: skip
+
+		add([("PA Item 1", 5), ("PA Item 2", 0), ("PA Blocked Item", 1)], cost_center=cc[0])
+		add([("PA Item 1", 7)], warehouse=self.wh, cost_center=cc[1])
+		self.assertRaises(frappe.ValidationError, add, [("PA Item 3", 1)], cost_center=cc[0])  # the same place twice
+		self.assertRaises(frappe.ValidationError, add, [("PA Item 3", 1), ("PA Item 3", 2)], warehouse=self.wh2)
+		frappe.set_user("pa.buyer@example.com")
+
+		got = lambda **args: {d["item_code"]: d["qty"] for d in schedule.vendor_items(self.profile, "PA Vendor", CO, **args)}  # noqa: E731
+		self.assertEqual(got(warehouse=self.wh), {"PA Item 1": 7, "PA Item 2": 0})  # the warehouse first; no blocked group
+		self.assertEqual(got(), {"PA Item 1": 5, "PA Item 2": 0})
+		self.assertEqual(schedule.vendor_items(self.profile, "PA Vendor 2", CO), [])
+		found = items.search_items(self.profile, "PA Item", supplier="PA Vendor", company=CO, warehouse=self.wh)
+		self.assertEqual([r.name for r in found], ["PA Item 1", "PA Item 2"])
+
+		po = self.order(rows=((1, 2), (2, 2), (3, 2), (2, 1, {"cost_center": cc[1], "unit_price": 90})))["doc"]
+		main = frappe.get_cached_value("Company", CO, "cost_center")
+		self.assertEqual([r["cost_center"] for r in po["items"]], [cc[1], cc[0], main, cc[1]])
+		self.assertEqual([r["cost_center"] for r in self.next(PR, po)["doc"]["items"]], [cc[1], cc[0], main, cc[1]])
+
+		self.assertIn("PA Item 3", [d["item_code"] for d in schedule.past_items("PA Vendor", CO)])
+		self.assertEqual(schedule.past_items("PA Vendor", CO, self.wh2), [])
+
+	# ------------------------------------------------------------------ scan box, item group, newest barcode
+	def test_newest_barcode(self):
+		frappe.set_user("Administrator")
+		item = frappe.get_doc("Item", "PA Item 1")
+		item.append("barcodes", {"barcode": "PANEW1"})
+		item.append("barcodes", {"barcode": "PANEWC", "uom": "Carton"})
+		item.save()
+		frappe.set_user("pa.buyer@example.com")
+		got = lambda **args: (lambda r: (r["item_code"], r["uom"], r["barcode"]))(items.get_item(self.profile, CO, **args))  # noqa: E731
+		self.assertEqual(got(item_code="PA Item 1"), ("PA Item 1", "Nos", "PANEW1"))
+		self.assertEqual(got(search="PATEST1"), ("PA Item 1", "Nos", "PANEW1"))  # the old one still finds it
+		self.assertEqual(got(search="PANEWC"), ("PA Item 1", "Carton", "PANEWC"))
+		self.assertEqual(items.get_items(self.profile, CO, ["PA Item 1"])["rows"][0]["barcode"], "PANEW1")
+		self.assertEqual(items.search_items(self.profile, "PA Item 1")[0].barcode, "PANEWC")  # the last row of the table
+		po = self.order()["doc"]
+		self.assertEqual(po["items"][0]["barcode"], "PANEW1")
+		self.assertEqual(api.get_doc(self.profile, PO, po["name"])["doc"]["items"][0]["barcode"], "PANEW1")
+
+	def test_items_of_a_group(self):
+		self.assertEqual(items.group_items(self.profile, "PA Allowed"), ["PA Item 1", "PA Item 2", "PA Item 3"])
+		self.assertEqual(items.group_items(self.profile, "PA Blocked"), [])
+		self.assertEqual(items.group_items(self.profile, "All Item Groups"), ["PA Item 1", "PA Item 2", "PA Item 3"])
+		got = items.get_items(self.profile, CO, json.dumps(["PA Item 2", "PA Blocked Item", "PA Item 1"]), warehouse=self.wh)
+		self.assertEqual([r["item_code"] for r in got["rows"]], ["PA Item 2", "PA Item 1"])
+		self.assertEqual(len(got["skipped"]), 1)
+		self.assertRaises(frappe.ValidationError, items.get_items, self.profile, "No Company", ["PA Item 1"])
+
+	# ------------------------------------------------------------------ finding a supplier
+	def test_supplier_search(self):
+		from procureawesome import lookup
+
+		frappe.set_user("Administrator")
+		group = frappe.db.get_value("Supplier Group", {"is_group": 0})
+		for name, values in {"PA 786 TRADER AP": {"tax_id": "1234567-8", "supplier_details": "Opposite Shalmi gate"}, "PA 786 Whole Seller": {}}.items():
+			frappe.get_doc({"doctype": "Supplier", "supplier_name": name, "supplier_group": group, **values}).insert()
+		frappe.get_doc({"doctype": "Contact", "first_name": "Rasheed", "phone_nos": [{"phone": "+92 300-7654321", "is_primary_mobile_no": 1}],
+			"links": [{"link_doctype": "Supplier", "link_name": "PA 786 TRADER AP"}]}).insert()  # fmt: skip
+		frappe.set_user("pa.buyer@example.com")
+
+		def names(txt):
+			return [r["value"] for r in lookup.suppliers(self.profile, txt) if r["value"].startswith("PA ") or not txt]
+
+		for txt in ("trad 7 P", "AP trader", "1234567-8", "12345678", "shalmi", "03007654321", "0300 7654321", "0300-7654321", "765 rash", "+923007654321"):
+			self.assertEqual(names(txt), ["PA 786 TRADER AP"], txt)
+		self.assertEqual(names("786 pa"), ["PA 786 TRADER AP", "PA 786 Whole Seller"])
+		self.assertEqual(names("trad seller"), [])
+		self.assertIn("300-7654321", lookup.suppliers(self.profile, "7654321")[0]["description"])
+		self.assertIn("PA Vendor", names("vendor"))
+		self.assertTrue(names(""))
+		frappe.db.set_value("Supplier", "PA 786 TRADER AP", "disabled", 1)
+		self.assertEqual(names("trad 7 P"), [])
+
+		self.order()
+		find = lambda **f: {r["supplier"] for r in api.list_docs(self.profile, PO, json.dumps(f))["rows"]}  # noqa: E731
+		self.assertEqual(find(search="vendor pa"), {"PA Vendor"} | find(search="vendor pa 2"))
+		self.assertIn("PA Vendor", find(columns={"supplier_name": "dor pa"}))
+
+	def test_row_colors(self):
+		colors = lambda: api.get_boot(self.profile)["profile"]["row_colors"]  # noqa: E731
+		self.as_admin(color_rows=1, tp_up_name_color="#A34700", tp_up_row_color=None, low_gp_name_color="#B3142B", low_gp_row_color="#FAD4D9", low_gp_percent=5)
+		self.assertEqual(colors(), {"tp": {"name": "#a34700", "row": None}, "gp": {"name": "#b3142b", "row": "#fad4d9", "below": 5}})
+		self.assertRaises(frappe.ValidationError, self.as_admin, tp_up_row_color="red;}")
+		frappe.set_user("pa.buyer@example.com")
+		self.as_admin(color_rows=0, tp_up_row_color=None)
+		self.assertIsNone(colors())
 
 	# ------------------------------------------------------------------ look and account
 	def test_look_and_theme_log(self):

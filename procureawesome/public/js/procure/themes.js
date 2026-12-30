@@ -31,7 +31,7 @@ const light_of = (hex) => {
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const contrast = (a, b) => (Math.max(light_of(a), light_of(b)) + 0.05) / (Math.min(light_of(a), light_of(b)) + 0.05);
-const text_on = (hex) => (contrast(hex, "#ffffff") >= 4.5 ? "#ffffff" : "#15120a");
+export const text_on = (hex) => (contrast(hex, "#ffffff") >= 4.5 ? "#ffffff" : "#15120a");
 export const is_dark = (name) => light_of((THEMES[name] || THEMES.Default).bg) < 0.2;
 
 // the main colour, dark enough to carry white text in a coloured menu

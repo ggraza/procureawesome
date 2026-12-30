@@ -47,6 +47,7 @@
 			</nav>
 
 			<div class="pa-page">
+				<DueStrip v-if="doctype && boot && boot.profile" @pick="open_due" />
 				<div v-if="!boot" class="pa-card pa-empty">{{ __("Loading...") }}</div>
 				<Guide v-else-if="page === 'guide'" :profile="boot.profile && boot.profile.name" />
 				<div v-else-if="!boot.profiles.length" class="pa-card pa-empty">
@@ -54,9 +55,9 @@
 					<p>{{ boot.can_create_profile ? __("Create one and add yourself under Users, then reload this page.") : __("Ask your administrator to add you to a Procurement Profile.") }}</p>
 					<button v-if="boot.can_create_profile" class="pa-btn primary" @click="new_profile">{{ __("Create Procurement Profile") }}</button>
 				</div>
-				<Dashboard v-else-if="page === 'dashboard'" :key="boot.profile.name" :boot="boot" @go="go" @list="open_list" />
+				<Dashboard v-else-if="page === 'dashboard'" :key="boot.profile.name" :boot="boot" @due="open_due" @go="go" @list="open_list" />
 				<ListView v-else-if="page === 'list'" :key="'l' + doctype + boot.profile.name" :boot="boot" :doctype="doctype" :preset="preset" @open="go" @create="create" @mapped="open_mapped" />
-				<DocForm v-else ref="form" :key="'f' + doctype + boot.profile.name + form_key" :boot="boot" :doctype="doctype" :name="docname" :seed="seed" @open="go" @opened="opened" @create="create" @mapped="open_mapped" @drafts="open_list(doctype, { status: 'Draft' })" />
+				<DocForm v-else ref="form" :key="'f' + doctype + boot.profile.name + form_key" :boot="boot" :doctype="doctype" :name="docname" :seed="seed" :start="start" @open="go" @opened="opened" @create="create" @mapped="open_mapped" @drafts="open_list(doctype, { status: 'Draft' })" />
 			</div>
 		</div>
 
@@ -92,17 +93,20 @@ import NewFrom from "./NewFrom.vue";
 import SourcePicker from "./SourcePicker.vue";
 import Avatar from "./Avatar.vue";
 import Brand from "./Brand.vue";
+import DueStrip from "./DueStrip.vue";
 import Guide from "./Guide.vue";
 import Settings from "./Settings.vue";
+import { keep_due } from "./schedule.js";
 import { is_dark, variables } from "./themes.js";
 import { FROM_SLUG, MENU, PI, PO, PR, SLUG } from "./config.js";
-import { call, confirm, decimals, grid, hidden, open_desk, remember } from "./utils.js";
+import { alert, call, confirm, decimals, grid, hidden, open_desk, remember } from "./utils.js";
 
 const boot = shallowRef(null);
 const page = ref("dashboard");
 const doctype = ref(null);
 const docname = ref(null);
 const seed = shallowRef(null);
+const start = shallowRef(null); // { supplier, company, warehouse } for a new order
 const preset = shallowRef(null);
 const form = ref(null);
 const form_key = ref(0);
@@ -201,6 +205,7 @@ async function load(profile) {
 	set_title();
 }
 load();
+keep_due(() => boot.value && boot.value.profile);
 
 async function switch_profile(e) {
 	const name = e.target.value;
@@ -266,9 +271,18 @@ function create(dt) {
 function start_from(source, target) {
 	asking_source.value = null;
 	if (source === "new") {
-		seed.value = null;
+		seed.value = start.value = null;
 		go(target, "new");
 	} else picking.value = { target, source };
+}
+// a supplier of today's schedule: open its order, or start one
+function open_due(r) {
+	if (r.orders.length) return go(PO, r.orders[0]);
+	if (r.status !== "pending") return alert(__("There is an order, but you may not open it."), "orange");
+	if (!boot.value.permissions[PO].create) return alert(__("No order yet. You may not create one."), "orange");
+	seed.value = null;
+	start.value = { supplier: r.supplier, company: r.company, warehouse: r.warehouse };
+	go(PO, "new");
 }
 async function open_mapped(packed) {
 	if (!(await may_leave())) return;
@@ -306,7 +320,7 @@ async function on_route(parts) {
 	docname.value = dt && parts[1] ? parts.slice(1).join("/") : null;
 	page.value = parts[0] === "guide" ? "guide" : !dt ? "dashboard" : docname.value ? "form" : "list";
 	if (page.value === "form") preset.value = null;
-	if (docname.value !== "new") seed.value = null;
+	if (docname.value !== "new") seed.value = start.value = null;
 	await nextTick();
 	if (window.innerWidth < 900) folded.value = true;
 	set_title();

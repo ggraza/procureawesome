@@ -35,7 +35,7 @@
 
 			<div class="pa-fields">
 				<label><span>{{ __("Document Date") }}:</span><DateInput v-model="doc[date_field]" :disabled="!editable" @change="touch" /></label>
-				<label><span>{{ __("Vendor Name") }}:<em>*</em></span><Lookup ref="vendor" doctype="Supplier" required :model-value="doc.supplier" :label="doc.supplier_name" :disabled="!editable || linked" @pick="set_supplier" /></label>
+				<label><span>{{ __("Vendor Name") }}:<em>*</em></span><Lookup ref="vendor" doctype="Supplier" required :find="find_supplier" :placeholder="__('Name, phone, tax ID...')" :model-value="doc.supplier" :label="doc.supplier_name" :disabled="!editable || linked" @pick="set_supplier" /></label>
 				<label v-if="doctype === PO"><span>{{ __("Delivery Date") }}:</span><DateInput v-model="doc.schedule_date" :min="doc[date_field]" :disabled="!editable" @change="touch" /></label>
 				<label v-if="doctype === PR"><span>{{ __("Vendor DC No") }}:</span><input v-model="doc.supplier_delivery_note" class="pa-input" :disabled="!editable" @input="touch" /></label>
 				<label v-if="doctype === PI"><span>{{ __("Vendor Bill No") }}:</span><input v-model="doc.bill_no" class="pa-input" :disabled="!editable" @input="touch" /></label>
@@ -56,8 +56,10 @@
 				</div>
 			</div>
 
-			<ItemGrid ref="grid" :profile="profile.name" :rows="doc.items" :entry="entry" :editable="editable" :allow_price="!!profile.allow_price_change" :allow_sale="!!profile.update_item_prices" :hide_profit="!!profile.hide_profit" :warehouses="company.warehouses" :stock="stock" :default_warehouse="doc.set_warehouse"
+			<ItemGrid ref="grid" :profile="profile.name" :rows="doc.items" :entry="entry" :editable="editable" :allow_price="!!profile.allow_price_change" :allow_sale="!!profile.update_item_prices" :hide_profit="!!profile.hide_profit" :colors="profile.row_colors" :warehouses="company.warehouses" :stock="stock" :default_warehouse="doc.set_warehouse"
 				@change="change" @add="add_entry" @remove="remove" @scan="scan" @help="picking = true" @focus-row="focus_row = $event" @move="move" @uoms="load_uoms" @bulk="bulk = true">
+				<template #first><QuickAdd v-if="editable && (profile.show_scan_barcode || profile.show_item_group_loader)" ref="quick" :profile="profile" @scan="quick_scan" @group="load_group" /></template>
+				<button v-if="editable && mine.length" class="pa-btn" :title="__('Products mapped to this vendor, with their usual quantity')" @click="picking = 'mine'">{{ __("Vendor Products ({0})", [mine.length]) }}</button>
 				<button v-if="editable && is_new && doctype !== PO" class="pa-btn" @click="sourcing = true">{{ doctype === PR ? __("Get from Purchase Order") : __("Get from pending documents") }}</button>
 			</ItemGrid>
 
@@ -83,20 +85,21 @@
 			<label class="pa-remarks"><span>{{ __("Remarks") }}:</span><textarea v-model="doc.remarks" class="pa-input" rows="3" :disabled="!editable" @input="touch" /></label>
 		</div>
 
-		<ItemPicker v-if="picking" :profile="profile.name" :warehouse="doc.set_warehouse" @close="picking = false" @pick="pick_items" />
+		<ItemPicker v-if="picking" :profile="profile.name" :warehouse="doc.set_warehouse" :supplier="doc.supplier" :company="doc.company" :mine="mine" :fill="picking === 'mine' ? usual : []" @close="picking = false" @pick="pick_items" />
 		<BulkTax v-if="bulk" :count="doc.items.length" @close="bulk = false" @apply="apply_bulk" />
 		<History v-if="history" :profile="profile.name" :item="history.item_code" :title="history.item_name" @close="history = null" />
 		<SourcePicker v-if="sourcing" :boot="boot" :target="doctype" :supplier="doc.supplier" @close="sourcing = false" @mapped="from_source" />
 	</div>
 </template>
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import Icon from "./Icon.vue";
 import Lookup from "./Lookup.vue";
 import DateInput from "./DateInput.vue";
 import NumInput from "./NumInput.vue";
 import ItemGrid from "./ItemGrid.vue";
 import ItemPicker from "./ItemPicker.vue";
+import QuickAdd from "./QuickAdd.vue";
 import BulkTax from "./BulkTax.vue";
 import History from "./History.vue";
 import SourcePicker from "./SourcePicker.vue";
@@ -104,7 +107,7 @@ import { DATE_FIELD, PI, PO, PR } from "./config.js";
 import { recalc, TYPED } from "./pricing.js";
 import { alert, call, confirm, fmt, hidden, num, print, show, STATUS_COLOR } from "./utils.js";
 
-const props = defineProps({ boot: Object, doctype: String, name: String, seed: Object });
+const props = defineProps({ boot: Object, doctype: String, name: String, seed: Object, start: Object });
 const emit = defineEmits(["open", "opened", "create", "mapped", "drafts"]);
 
 const doc = ref(null);
@@ -126,6 +129,7 @@ const history = ref(null);
 const focus_row = ref(null);
 const grid = ref(null);
 const vendor = ref(null);
+const quick = ref(null); // scan box and item group above the table
 
 const profile = props.boot.profile;
 const can = props.boot.permissions[props.doctype];
@@ -177,7 +181,13 @@ async function load() {
 		if (props.seed) open_packed(JSON.parse(JSON.stringify(props.seed)), true);
 		else {
 			open_packed({ doc: blank(), stock: {}, next: null, links: [] });
-			if (profile.supplier) await set_supplier(profile.supplier, null, true);
+			if (props.start) {
+				doc.value.company = props.start.company;
+				doc.value.currency = company.value.currency;
+				doc.value.set_warehouse = props.start.warehouse || company.value.default_warehouse;
+			}
+			const supplier = props.start ? props.start.supplier : profile.supplier;
+			if (supplier) await set_supplier(supplier, null, true);
 		}
 		load_nav();
 		await nextTick();
@@ -207,12 +217,29 @@ watch(
 	}
 );
 
+// ------------------------------------------------------------- products of the vendor
+const mine = shallowRef([]); // [{ item_code, qty }]
+watch(
+	() => doc.value && editable.value && doc.value.supplier && [doc.value.supplier, doc.value.company, doc.value.set_warehouse].join("|"),
+	async (key) => {
+		mine.value = [];
+		if (!key) return;
+		const { supplier, company, set_warehouse } = doc.value;
+		const r = await call("schedule.vendor_items", { profile: profile.name, supplier, company, warehouse: set_warehouse });
+		if (doc.value && [doc.value.supplier, doc.value.company, doc.value.set_warehouse].join("|") === key) mine.value = r;
+	},
+	{ immediate: true }
+);
+// usual quantities, without what is on the document already
+const usual = computed(() => mine.value.filter((d) => num(d.qty) && !doc.value.items.some((r) => r.item_code === d.item_code)));
+
 // ------------------------------------------------------------- header
 const touch = () => (dirty.value = true);
 function set(field, value) {
 	doc.value[field] = value;
 	touch();
 }
+const find_supplier = (txt) => call("lookup.suppliers", { profile: profile.name, txt });
 async function set_supplier(value, label, quiet) {
 	doc.value.supplier = value;
 	doc.value.supplier_name = label;
@@ -294,15 +321,16 @@ async function scan(code) {
 	}
 }
 const same_price = (a, b) => ["unit_price", "discount_percentage_up", "gst_", "advance_tax", "special_discount", "tax_on", "discount_on"].every((f) => a[f] === b[f]) && num(a.gst_per_piece) === num(b.gst_per_piece);
-function push(row) {
+function push(row, quiet) {
 	// the same product at the same price joins its row
 	const same = doc.value.items.find((r) => r.item_code === row.item_code && r.uom === row.uom && r.warehouse === row.warehouse && !Object.values(r._modes).includes("amt") && !Object.values(row._modes).includes("amt") && same_price(r, row));
 	if (same) {
 		same.qty = num(same.qty) + num(row.qty);
 		recalc(same, prec);
-		alert(__("{0}: quantity is now {1}", [frappe.utils.escape_html(row.item_name), same.qty]), "blue");
+		if (num(row.qty) && !quiet) alert(__("{0}: quantity is now {1}", [frappe.utils.escape_html(row.item_name), same.qty]), "blue");
 	} else doc.value.items.push(row);
 	touch();
+	return same || doc.value.items[doc.value.items.length - 1];
 }
 function add_entry() {
 	const row = entry.value;
@@ -320,15 +348,68 @@ function add_entry() {
 }
 async function pick_items(picked) {
 	picking.value = false;
-	for (const [item_code, qty] of picked) {
-		try {
-			push(to_row(await fetch_item({ item_code }), qty));
-		} catch (e) {
-			// Frappe has shown why; the other products are still added
-		}
-	}
+	const qty = new Map(picked);
+	await run(() => fetch_items([...qty.keys()], (d) => push(to_row(d, qty.get(d.item_code)))));
 	grid.value && grid.value.focus_scan();
 }
+// the rows of many items, some at a time; says which could not be added
+async function fetch_items(codes, add) {
+	const skipped = [];
+	for (let i = 0; i < codes.length; i += 40) {
+		const r = await call("items.get_items", {
+			profile: profile.name, company: doc.value.company, supplier: doc.value.supplier, warehouse: doc.value.set_warehouse,
+			date: doc.value[date_field], conversion_rate: doc.value.conversion_rate, item_codes: codes.slice(i, i + 40),
+		}, { post: true });
+		r.rows.forEach(add);
+		skipped.push(...r.skipped);
+	}
+	if (skipped.length) frappe.msgprint({ title: __("Not added"), message: skipped.join("<br>"), indicator: "orange" });
+}
+
+// ------------------------------------------------------------- scan box and item group
+let scans = Promise.resolve(); // a scanner is faster than the server: one after the other
+function quick_scan(code) {
+	if (!doc.value.supplier) {
+		alert(__("Select the vendor first."), "orange");
+		return vendor.value.focus();
+	}
+	scans = scans.then(async () => {
+		try {
+			focus_row.value = push(to_row(await fetch_item({ search: code })));
+		} catch (e) {
+			// Frappe has shown why
+		}
+	});
+	quick.value.focus();
+}
+async function load_group(group) {
+	if (!doc.value.supplier) {
+		alert(__("Select the vendor first."), "orange");
+		return vendor.value.focus();
+	}
+	const name = frappe.utils.escape_html(group);
+	const found = await call("items.group_items", { profile: profile.name, item_group: group });
+	const have = new Set(doc.value.items.map((r) => r.item_code));
+	const codes = found.slice(0, 500).filter((c) => !have.has(c));
+	if (!codes.length) return alert(found.length ? __("All items of {0} are in the table already.", [name]) : __("{0} has no items to buy.", [name]), "orange");
+	if (found.length > 500) alert(__("{0} has more than 500 items. The first 500 are loaded.", [name]), "orange");
+	if (codes.length > 100 && !(await confirm(__("Load {0} items of {1}?", [codes.length, name])))) return;
+	const mapped = new Map(mine.value.map((d) => [d.item_code, num(d.qty)]));
+	let empty = 0, all = 0;
+	await run(() =>
+		fetch_items(codes, (d) => {
+			const row = to_row(d, mapped.get(d.item_code) || num(profile.item_group_qty));
+			row._loaded = true;
+			all++;
+			if (!num(row.qty)) empty++;
+			doc.value.items.push(row);
+		})
+	);
+	if (!all) return;
+	touch();
+	alert(empty ? __("{0} items loaded. Enter the quantities; rows left empty are not saved.", [all]) : __("{0} items loaded", [all]));
+}
+const left_empty = (r) => r._loaded && !num(r.qty);
 async function change(row, field, value) {
 	if (row !== entry.value) touch();
 	if (field === "uom") {
@@ -337,6 +418,7 @@ async function change(row, field, value) {
 		row.conversion_factor = d.conversion_factor;
 		row._uoms = d.uoms;
 		row._modes = {};
+		row.barcode = d.barcode;
 		PRICES.forEach((f) => (row[f] = d[f]));
 	} else {
 		row[field] = value;
@@ -408,13 +490,16 @@ async function run(fn) {
 }
 function payload() {
 	const d = JSON.parse(JSON.stringify(doc.value));
-	d.items = d.items.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith("_") || k === "_modes")));
+	d.items = d.items.filter((r) => !left_empty(r)).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith("_") || k === "_modes")));
 	if (num(d.additional_discount_percentage)) d.discount_amount = order_amt.value;
 	return d;
 }
 async function save(submit) {
 	document.activeElement && document.activeElement.blur(); // commit the cell being typed in
 	await nextTick();
+	await scans;
+	const empty = doc.value.items.filter(left_empty).length;
+	if (empty && empty === doc.value.items.length) return alert(__("Enter a quantity."), "orange");
 	if (entry.value.item_code) {
 		alert(__("Add or clear the product in the top row first."), "orange");
 		return grid.value.focus_entry("qty");
@@ -424,6 +509,7 @@ async function save(submit) {
 		const was_new = is_new.value;
 		const p = await call("api.save_doc", { profile: profile.name, doc: payload(), submit: submit ? 1 : 0 }, { post: true, freeze: true });
 		open_packed(p);
+		if (empty) alert(__("{0} rows without a quantity were left out.", [empty]), "blue");
 		alert(submit ? __("{0} submitted", [p.doc.name]) : __("{0} saved", [p.doc.name]));
 		if (was_new) emit("opened", p.doc.name);
 	});

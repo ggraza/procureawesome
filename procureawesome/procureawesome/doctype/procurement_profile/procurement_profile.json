@@ -21,6 +21,10 @@
   "allow_direct_receipt",
   "allow_direct_invoice",
   "ask_source_on_new",
+  "show_supplier_schedule",
+  "show_scan_barcode",
+  "show_item_group_loader",
+  "item_group_qty",
   "rights_section",
   "allow_submit",
   "allow_cancel",
@@ -72,6 +76,14 @@
   "default_sidebar",
   "default_navbar",
   "allow_look_change",
+  "row_colors_section",
+  "color_rows",
+  "tp_up_name_color",
+  "tp_up_row_color",
+  "cb11",
+  "low_gp_percent",
+  "low_gp_name_color",
+  "low_gp_row_color",
   "columns_section",
   "allow_column_change",
   "load_columns",
@@ -190,6 +202,36 @@
    "label": "Ask Where to Get Items From on New",
    "default": "0",
    "description": "New Purchase Receipt or Invoice asks first: from a Purchase Order, from a Purchase Receipt, or empty. Empty is offered only when documents without an order are allowed."
+  },
+  {
+   "fieldname": "show_supplier_schedule",
+   "fieldtype": "Check",
+   "label": "Show Suppliers Scheduled for Today",
+   "default": "1",
+   "description": "Above orders, receipts and invoices, and on the dashboard. The days are set in Supplier Schedule."
+  },
+  {
+   "fieldname": "show_scan_barcode",
+   "fieldtype": "Check",
+   "label": "Show Scan Barcode above the Items",
+   "default": "1",
+   "description": "Each scan adds the item to the table at once, with quantity 1."
+  },
+  {
+   "fieldname": "show_item_group_loader",
+   "fieldtype": "Check",
+   "label": "Show Item Group Loader above the Items",
+   "default": "1",
+   "description": "Choosing an item group puts all its items in the table."
+  },
+  {
+   "fieldname": "item_group_qty",
+   "fieldtype": "Float",
+   "label": "Quantity of Items Loaded by Group",
+   "default": "0",
+   "non_negative": 1,
+   "depends_on": "show_item_group_loader",
+   "description": "0 = empty: the user types the quantities, and rows left empty are not saved. The usual quantity of a Supplier Item Mapping goes first."
   },
   {
    "fieldname": "rights_section",
@@ -508,6 +550,59 @@
    "default": "1"
   },
   {
+   "fieldname": "row_colors_section",
+   "fieldtype": "Section Break",
+   "label": "Row Colours",
+   "description": "Colours the item name and the row in the items table. Leave a colour empty to keep the normal one. If both are true for a row, the GP colours are used."
+  },
+  {
+   "fieldname": "color_rows",
+   "fieldtype": "Check",
+   "label": "Colour Rows by TP and GP",
+   "default": "1"
+  },
+  {
+   "fieldname": "tp_up_name_color",
+   "fieldtype": "Color",
+   "label": "TP Increased: Item Name",
+   "default": "#A34700",
+   "description": "Net TP is higher than Last TP (TP Diff is minus)",
+   "depends_on": "color_rows"
+  },
+  {
+   "fieldname": "tp_up_row_color",
+   "fieldtype": "Color",
+   "label": "TP Increased: Row",
+   "default": "#FDE9C4",
+   "depends_on": "color_rows"
+  },
+  {
+   "fieldname": "cb11",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "low_gp_percent",
+   "fieldtype": "Float",
+   "label": "Low GP: Below GP %",
+   "default": "0",
+   "description": "0 = only when GP is minus (a loss). 5 = also when GP is under 5%",
+   "depends_on": "color_rows"
+  },
+  {
+   "fieldname": "low_gp_name_color",
+   "fieldtype": "Color",
+   "label": "Low GP: Item Name",
+   "default": "#B3142B",
+   "depends_on": "color_rows"
+  },
+  {
+   "fieldname": "low_gp_row_color",
+   "fieldtype": "Color",
+   "label": "Low GP: Row",
+   "default": "#FAD4D9",
+   "depends_on": "color_rows"
+  },
+  {
    "fieldname": "columns_section",
    "fieldtype": "Section Break",
    "label": "Columns",
@@ -595,7 +690,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 00:40:00.000000",
+ "modified": "2026-12-31 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "ProcureAwesome",
  "name": "Procurement Profile",

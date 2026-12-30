@@ -1,9 +1,15 @@
 import { ref, shallowReactive } from "vue";
 
+// goes up when a document was saved, cancelled or deleted here; the schedule of today listens
+export const changes = ref(0);
+
 export function call(method, args, opts = {}) {
 	return Promise.resolve(
 		frappe.call({ method: `procureawesome.${method}`, args, type: opts.post ? "POST" : "GET", freeze: !!opts.freeze })
-	).then((r) => r.message);
+	).then((r) => {
+		if (opts.post && method.startsWith("api.")) changes.value++;
+		return r.message;
+	});
 }
 export const num = (v) => Number(v) || 0;
 
@@ -72,3 +78,16 @@ export const STATUS_COLOR = {
 	Overdue: "red", Unpaid: "orange", "Partly Paid": "orange", "To Bill": "orange", "Partly Billed": "orange",
 	"To Receive": "blue", "To Receive and Bill": "blue", Return: "grey",
 };
+
+// "trad 7 P" finds "786 TRADER AP": every word somewhere in the value, in any order.
+// First what starts with the text, then by how many words begin a word of the value.
+export function by_words(list, text) {
+	const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+	const score = (v) => (v.startsWith(words.join(" ")) ? 100 : 0) + words.filter((w) => v.split(/[^\p{L}\p{N}]+/u).some((p) => p.startsWith(w))).length;
+	return list
+		.map((o) => ({ o, v: o.value.toLowerCase() }))
+		.filter(({ v }) => words.every((w) => v.includes(w)))
+		.map((x) => ({ ...x, s: score(x.v) }))
+		.sort((a, b) => b.s - a.s || a.v.localeCompare(b.v))
+		.map((x) => x.o);
+}

@@ -2,7 +2,7 @@
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Coalesce, Min, Sum
+from frappe.query_builder.functions import Coalesce, Max, Sum
 from frappe.utils import flt, getdate, nowdate
 from pypika.functions import NullIf
 from pypika.terms import Case
@@ -15,6 +15,7 @@ SOURCES = {
 	"Purchase Receipt": "posting_date",
 	"Purchase Invoice": "posting_date",
 }
+GROUP_LIMIT = 500  # items loaded by one item group
 COPIED = ("discount_percentage_up", "tax_on", "gst_", "advance_tax", "discount_on", "special_discount")
 
 
@@ -198,6 +199,26 @@ def uom_factors(item):
 	return factors
 
 
+def latest_barcodes(pairs):
+	"""{(item, uom): barcode}. The last row of the item's Barcodes table is the newest one.
+
+	A barcode of the UOM of the row, or one without a UOM, goes before that of another UOM.
+	"""
+	pairs = {(i, u) for i, u in pairs if i}
+	rows = {}
+	for d in frappe.get_all(
+		"Item Barcode", {"parent": ["in", list({p[0] for p in pairs}) or [""]], "parenttype": "Item"},
+		["parent", "barcode", "uom"], order_by="idx",
+	):  # fmt: skip
+		rows.setdefault(d.parent, []).append(d)
+	out = {}
+	for item_code, uom in pairs:
+		mine = rows.get(item_code, [])
+		fitting = [d for d in mine if not d.uom or d.uom == uom] or mine
+		out[item_code, uom] = fitting[-1].barcode if fitting else None
+	return out
+
+
 @frappe.whitelist()
 def get_item(profile, company, search=None, item_code=None, uom=None, supplier=None, warehouse=None, date=None, conversion_rate=1):
 	"""Everything a new row needs. `search` is a barcode or an item code."""
@@ -205,17 +226,48 @@ def get_item(profile, company, search=None, item_code=None, uom=None, supplier=N
 	if company not in access.companies:
 		frappe.throw(_("Company {0} is not allowed in your Procurement Profile.").format(company))
 
-	barcode = None
 	if not item_code:
 		search = (search or "").strip()
 		hit = frappe.db.get_value("Item Barcode", {"barcode": search}, ["parent", "uom"], as_dict=True)
 		if hit:
-			item_code, uom, barcode = hit.parent, uom or hit.uom, search
+			item_code, uom = hit.parent, uom or hit.uom  # an old barcode finds the item as well
 		elif search and frappe.db.exists("Item", search):
 			item_code = search
 		else:
 			frappe.throw(_("Barcode not found: {0}").format(frappe.utils.escape_html(search)))
 
+	return _new_row(access, item_code, uom, company, supplier, warehouse, date, conversion_rate)
+
+
+@frappe.whitelist()
+def get_items(profile, company, item_codes, supplier=None, warehouse=None, date=None, conversion_rate=1):
+	"""New rows for several items at once. One that cannot be bought does not stop the others."""
+	access = Access(profile)
+	if company not in access.companies:
+		frappe.throw(_("Company {0} is not allowed in your Procurement Profile.").format(company))
+	rows, skipped = [], []
+	for item_code in frappe.parse_json(item_codes)[:100]:
+		try:
+			rows.append(_new_row(access, item_code, None, company, supplier, warehouse, date, conversion_rate))
+		except (frappe.ValidationError, frappe.PermissionError) as e:
+			frappe.clear_last_message()
+			skipped.append(str(e) or item_code)
+	return {"rows": rows, "skipped": skipped}
+
+
+@frappe.whitelist()
+def group_items(profile, item_group):
+	"""Items of a group and the groups under it that this profile may buy."""
+	access = Access(profile)
+	groups = [g for g in Access._expand("Item Group", [item_group]) if not access.item_groups or g in access.item_groups]
+	return frappe.get_list(
+		"Item",
+		{"item_group": ["in", groups or [""]], "disabled": 0, "is_purchase_item": 1, "has_variants": 0},
+		pluck="name", order_by="item_name, name", limit=GROUP_LIMIT + 1,
+	)  # fmt: skip
+
+
+def _new_row(access, item_code, uom, company, supplier, warehouse, date, conversion_rate):
 	item = frappe.get_cached_doc("Item", item_code)
 	item.check_permission("read")
 	if item.disabled or not item.is_purchase_item or item.has_variants:
@@ -229,8 +281,6 @@ def get_item(profile, company, search=None, item_code=None, uom=None, supplier=N
 	if not factor:
 		frappe.throw(_("UOM {0} is not set up on item {1}.").format(uom, item.name))
 
-	if not barcode:
-		barcode = next((b.barcode for b in item.barcodes if not b.uom or b.uom == uom), None)
 	prices = pricing_for(access, item, uom, factor, supplier, company, date, conversion_rate)
 	if access.hide_profit:
 		prices["selling_rate"] = 0
@@ -242,7 +292,7 @@ def get_item(profile, company, search=None, item_code=None, uom=None, supplier=N
 		"stock_uom": item.stock_uom,
 		"uom": uom,
 		"conversion_factor": factor,
-		"barcode": barcode,
+		"barcode": latest_barcodes([(item.name, uom)])[item.name, uom],
 		"uoms": list(factors),
 		"stock": stock_map([(item.name, warehouse)]),
 		**prices,
@@ -273,8 +323,14 @@ def _number_filter(column, value):
 
 
 @frappe.whitelist()
-def search_items(profile, txt="", warehouse=None, item_group=None, start=0, columns=None, sort_by="name", sort_order="asc"):
-	"""Products for the popup. `columns` is {column: text} of the boxes under the headings."""
+def search_items(profile, txt="", warehouse=None, item_group=None, start=0, columns=None, sort_by="name", sort_order="asc",
+	supplier=None, company=None):  # fmt: skip
+	"""Products for the popup. `columns` is {column: text} of the boxes under the headings.
+
+	With a supplier: only the items mapped to it.
+	"""
+	from procureawesome.schedule import mapping
+
 	access = Access(profile)
 	frappe.has_permission("Item", "read", throw=True)
 	item, code, bin_ = frappe.qb.DocType("Item"), frappe.qb.DocType("Item Barcode"), frappe.qb.DocType("Bin")
@@ -283,15 +339,17 @@ def search_items(profile, txt="", warehouse=None, item_group=None, start=0, colu
 		frappe.qb.from_(bin_).select(bin_.item_code, Sum(bin_.actual_qty).as_("qty"))
 		.where(bin_.warehouse.isin(warehouses or [""])).groupby(bin_.item_code)
 	).as_("in_stock")  # fmt: skip
-	first_code = (
-		frappe.qb.from_(code).select(code.parent, Min(code.barcode).as_("barcode")).where(code.idx == 1).groupby(code.parent)
-	).as_("first_code")
+	newest = frappe.qb.from_(code).select(code.parent, Max(code.idx).as_("idx")).groupby(code.parent).as_("newest")
+	last_code = (
+		frappe.qb.from_(code).join(newest).on((newest.parent == code.parent) & (newest.idx == code.idx))
+		.select(code.parent, Max(code.barcode).as_("barcode")).groupby(code.parent)
+	).as_("last_code")  # fmt: skip
 	stock = Coalesce(in_stock.qty, 0)
 	uom = Coalesce(NullIf(item.purchase_uom, ""), item.stock_uom)  # get_item adds the row in this UOM
 	query = (
 		frappe.qb.from_(item)
 		.left_join(in_stock).on(in_stock.item_code == item.name)
-		.left_join(first_code).on(first_code.parent == item.name)
+		.left_join(last_code).on(last_code.parent == item.name)
 		.where((item.disabled == 0) & (item.is_purchase_item == 1) & (item.has_variants == 0))
 	)  # fmt: skip
 
@@ -315,6 +373,8 @@ def search_items(profile, txt="", warehouse=None, item_group=None, start=0, colu
 			for word in value.split():
 				query = query.where(fields[column].like(f"%{word}%"))
 
+	if supplier:
+		query = query.where(item.name.isin(list(mapping(access, supplier, company, warehouse)) or [""]))
 	groups = access.item_groups
 	if item_group:
 		picked = Access._expand("Item Group", [item_group])
@@ -323,12 +383,12 @@ def search_items(profile, txt="", warehouse=None, item_group=None, start=0, colu
 		query = query.where(item.item_group.isin(groups))
 
 	order = frappe.qb.desc if sort_order == "desc" else frappe.qb.asc
-	by = {**fields, "barcode": first_code.barcode, "actual_qty": stock}.get(sort_by, item.name)
+	by = {**fields, "barcode": last_code.barcode, "actual_qty": stock}.get(sort_by, item.name)
 	if sort_by == "barcode":
-		query = query.orderby(Case().when(first_code.barcode.isnull(), 1).else_(0))  # without a barcode: always last
+		query = query.orderby(Case().when(last_code.barcode.isnull(), 1).else_(0))  # without a barcode: always last
 	rows = (
 		query.select(
-			item.name, item.item_name, item.item_group, item.stock_uom, uom.as_("uom"), stock.as_("actual_qty"), first_code.barcode
+			item.name, item.item_name, item.item_group, item.stock_uom, uom.as_("uom"), stock.as_("actual_qty"), last_code.barcode
 		)
 		.orderby(by, order=order)
 		.orderby(item.name)  # equal values keep their place from page to page
